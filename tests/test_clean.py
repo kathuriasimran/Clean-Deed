@@ -81,3 +81,13 @@ def test_unreadable_files_are_refused():
 def test_other_header_styles_and_separators():
     rows = read_csv("\ufeffStreet Address;City;State;Asking Price;Source;Zip Code\n1 A St;X;TX;1;y;2".encode())
     assert rows[0]["address"] == "1 A St" and rows[0]["list_price"] == "1" and rows[0]["zip"] == "2"
+
+
+@pytest.mark.parametrize("price, arv, kept", [
+    ("9999999", "256000", None),        # filler: 39 times what the house is worth
+    ("9999999", "12000000", 9999999),   # the same number on a real luxury home
+    ("6000000", "", None),              # nothing supports it, so a person decides
+    ("4900000", "", 4900000),
+])
+def test_very_high_price_needs_support(price, arv, kept):
+    assert clean_rows([{**BASE, "list_price": price, "arv_estimate": arv}], TODAY)[0].data["list_price"] == kept

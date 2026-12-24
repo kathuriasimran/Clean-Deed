@@ -212,3 +212,13 @@ def test_rows_left_out_by_the_rules_are_not_credited_to_a_person(db, load):
     [(label, _, counts)] = service.import_report(db, batch)["problems"]
     assert label == "No usable address"
     assert (counts["ignored"], counts["human"] + counts["removed"]) == (1, 0)
+
+
+def test_reviewer_can_enter_a_price_the_import_rejected(db, load):
+    load({"list_price": "6000000", "arv_estimate": ""}, *[{"address": f"{n} Elm St"} for n in range(1, 5)])
+    [review] = reviews(db, "price")
+    service.decide(db, review.id, "approve", "Simran", {"list_price": "6000000"})
+    assert "6000000" in {r["list_price"] for r in exported(db)}
+    # A later file with the same unsupported price doesn't undo the decision.
+    load({"list_price": "6000000", "arv_estimate": "", "listed_date": "2026-12-01"})
+    assert "6000000" in {r["list_price"] for r in exported(db)} and not reviews(db, "price")
