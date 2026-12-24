@@ -487,6 +487,8 @@ def import_report(db: Session, batch: Import) -> dict:
 def _outcome(record, issue, house) -> str:
     if issue["severity"] == "fixed":
         return "auto"
+    if issue["severity"] == "reject":
+        return "ignored"  # the rules left this row out; no person was involved
     if record.status == "rejected":
         return "removed"
     if record.status in ("review", "waiting") or not house:
