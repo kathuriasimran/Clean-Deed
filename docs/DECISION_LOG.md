@@ -1,7 +1,5 @@
 # Decision Log
 
-> DRAFT for Simran: check every line, reword it so it sounds like you, fill in the TODOs, then delete this note.
-
 ## The user and the problem, in my own words
 
 A manager at a property company gets files from five sources that disagree. Success is importing a file and knowing, on one screen, what arrived, what was fixed, what needs a decision, and which source to push back on.
@@ -31,7 +29,9 @@ A manager at a property company gets files from five sources that disagree. Succ
 - A misspelled address in a new file pulled an already trusted house out of the export. Now only the newcomer is held.
 - Choosing to keep the old price left no trace in the history. Now every choice is recorded, even when nothing changes.
 - The source trend said "45 points better" based on 2 rows. It now needs at least 10 rows in both files.
-- TODO: anything that went wrong while deploying.
+- The import report said a person had rejected a row that the rules had left out. The tests passed; it showed up on the live page.
+- Keeping the old price on 1525 Hickory Ln credited the house to County Records instead of the agent, who had the newest record with that price. This also showed up on the live site. A new test covers it.
+- Deploying: the first link I copied from Vercel asked visitors to log in. The public address is the project's main domain. The upload from my Mac also skipped hidden files, so I added the test workflow by hand.
 
 ## Hosting and cost
 
