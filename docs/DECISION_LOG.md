@@ -15,6 +15,8 @@ A manager at a property company gets files from five sources that disagree. Succ
 ## Assumptions
 
 - A different address means a different house, even with identical specs. 119 of the 120 houses share year built and lot size with another address. If those are really the same homes, the merge rule is too strict. The import page points this out.
+- The brief gives no price limits, so they come from the data. Normal prices in the challenge file run from $94,000 to $428,000, and the bad ones are $12, $1,200 and $9,999,999. A price under $10,000 is treated as impossible. A price over $5 million is believed only if the after-repair value supports it, because $9,999,999 could be a real luxury home. My first rule rejected every price over $5 million, and I changed it after asking whether such a price could be real.
+- Limits filter files, not people. A reviewer can enter a price an import would reject, and the history records who did it.
 - Dates follow the file's own evidence. Dashed dates in the challenge file are provably day-first (25 rows prove it, none contradict) and slashed dates are month-first (19 to 0). If a file contradicts itself, unclear dates are not guessed.
 - "Within 15%" is measured from the smaller number, so record order doesn't matter.
 - Each house gets a new ID made from its address, because the incoming IDs can't be trusted.
@@ -41,4 +43,4 @@ Vercel and Neon free plans, $0 a month at this scale. If 1,000 people used it to
 
 1. Login and roles, because the history is only as reliable as the names in it.
 2. Import rollback, because a bad file can still pass the 30% check.
-3. Bulk actions in the review queue, because 50 decisions one by one is slow.
+3. An edit button on settled houses and bulk actions in the review queue, because automatic choices can be wrong and 50 decisions one by one is slow.

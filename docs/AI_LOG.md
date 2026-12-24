@@ -20,7 +20,7 @@
 
 ## How I verified the work
 
-- 72 automated tests. GitHub runs them on SQLite and Postgres after every change.
+- 77 automated tests. GitHub runs them on SQLite and Postgres after every change.
 - Published values are compared with the challenge's clean reference file.
 - 50 generated files (7,006 rows) with known answers: 0 wrong merges, 0.4% of true pairs missed.
 - 60 deliberately broken files (3,916 requests): no crashes, and no duplicate houses or missing prices in the export.
