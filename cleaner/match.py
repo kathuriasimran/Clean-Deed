@@ -71,8 +71,9 @@ def survivorship(records: list[dict], overrides: dict | None = None) -> tuple[di
         having = [r for r in records if r.get(name) is not None]
         if name in overrides:
             golden[name], why[name] = overrides[name], "Chosen by a reviewer"
-            if name == "list_price":  # credit the source that had this price, if one did
-                golden.update({"source": r["source"] for r in having if r[name] == overrides[name]})
+            same = [r for r in having if r[name] == overrides[name]]
+            if name == "list_price" and same:  # credit the best-ranked source that had this price
+                golden["source"] = min(same, key=_market_order)["source"]
             continue
         if not having:
             golden[name] = None
@@ -81,7 +82,7 @@ def survivorship(records: list[dict], overrides: dict | None = None) -> tuple[di
             winner = min(having, key=lambda r: (_rank(r["source"], rules.PHYSICAL_PRIORITY), _newest_first(r)))
             reason = f"{winner['source']} ranks highest for physical facts"
         else:
-            winner = min(having, key=lambda r: (_newest_first(r), _rank(r["source"], rules.MARKET_PRIORITY)))
+            winner = min(having, key=_market_order)
             newest = [r for r in having if r.get("listed_date") == winner.get("listed_date")]
             if winner.get("listed_date") and len(newest) == 1:
                 reason = f"{winner['source']} has the newest valid listing date ({winner['listed_date']})"
@@ -102,6 +103,10 @@ def survivorship(records: list[dict], overrides: dict | None = None) -> tuple[di
 def _newest_first(record: dict) -> int:
     value = record.get("listed_date")
     return -int(value.replace("-", "")) if value else 0
+
+
+def _market_order(record: dict) -> tuple[int, int]:
+    return _newest_first(record), _rank(record["source"], rules.MARKET_PRIORITY)
 
 
 def suspicious_price(data: dict) -> str | None:
