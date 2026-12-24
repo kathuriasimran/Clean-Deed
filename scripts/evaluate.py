@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from sqlalchemy import select  # noqa: E402
 
 from cleaner import service  # noqa: E402
-from cleaner.models import House, Record, Review, make_sessions  # noqa: E402
+from cleaner.models import Record, Review, make_sessions  # noqa: E402
 
 CITIES = [("Tulsa", "OK", "741"), ("Phoenix", "AZ", "850"), ("Fort Wayne", "IN", "468"), ("San Antonio", "TX", "782"), ("Saint Louis", "MO", "631")]
 STREETS = ["Birch", "Larkspur", "Cottonwood", "Meadowbrook", "Pecan Grove", "Stonegate", "Whitfield", "Harvest Moon", "Juniper", "Canyon"]
