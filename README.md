@@ -2,15 +2,17 @@
 
 Turns messy property files from five sources into one trusted record per house, and shows what was fixed, what was flagged and what a person still needs to decide.
 
-**Live URL:** TODO
+**Live URL:** https://clean-deed.vercel.app
 **Track:** 3, Messy Property Data
-**Video walkthrough:** TODO
+**Video walkthrough:** [ADD VIDEO LINK]
 
 ## The problem
 
 The same house arrives three times with three prices, so every team keeps its own spreadsheet and meetings start with an argument about whose numbers are right. Cleaning the file once doesn't fix that. People need to see why a number was chosen.
 
 ## Try it in two minutes
+
+If the samples are already loaded, press **Clear demo data** at the bottom of the home page first.
 
 1. Open the app and press **Week 1, 187 messy rows**. You get 120 houses: 115 ready to export, 5 held because no source has a usable price.
 2. Go back to **Imports** and press **Week 2, a smaller update**. It contains a 54% price jump, a misspelled street and conflicting specs.
@@ -61,7 +63,7 @@ uvicorn app:app --reload           # http://localhost:8000
 ## Tests
 
 ```bash
-pytest                             # 70 tests: cleaning, matching, workflow, web pages
+pytest                             # 72 tests: cleaning, matching, workflow, web pages
 python scripts/evaluate.py         # matching accuracy on generated files with known answers
 ```
 
@@ -76,11 +78,11 @@ One test compares our output with the challenge's clean reference file. Set `TES
 | Missed | 18 (0.4%) |
 | **Merged wrongly** | **0** |
 
-The generator was written by the same team as the rules, so treat this as a check for mistakes, not as proof for real feeds.
+The same AI wrote the generator and the rules, so treat this as a check for mistakes, not as proof for real feeds.
 
 ## AI usage
 
-See [docs/AI_LOG.md](docs/AI_LOG.md). Transcript: TODO
+See [docs/AI_LOG.md](docs/AI_LOG.md). Full transcript: [ADD CHAT LINK]
 
 ## Known limitations
 

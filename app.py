@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from cleaner import rules, service
 from cleaner.clean import PROPERTY_TYPES, STATUSES, BadFile
 from cleaner.match import LABELS
-from cleaner.models import Audit, House, Import, NoDatabase, Record, Review, make_sessions
+from cleaner.models import House, Import, NoDatabase, Record, Review, make_sessions
 
 ROOT = Path(__file__).parent
 SAMPLES = {
