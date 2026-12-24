@@ -205,3 +205,10 @@ def test_raw_rows_are_kept_as_received(db, load):
 
 def test_export_cannot_run_formulas(db):
     assert service._safe_cell("=HYPERLINK(1)") == "'=HYPERLINK(1)" and service._safe_cell(-5) == -5
+
+
+def test_rows_left_out_by_the_rules_are_not_credited_to_a_person(db, load):
+    batch = load({"address": "nowhere"}, *[{"address": f"{n} Elm St"} for n in range(1, 5)])
+    [(label, _, counts)] = service.import_report(db, batch)["problems"]
+    assert label == "No usable address"
+    assert (counts["ignored"], counts["human"] + counts["removed"]) == (1, 0)
