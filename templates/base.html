@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}CleanDeed{% endblock %}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l7 6v8H1V7z' fill='%23134e4a'/%3E%3C/svg%3E">
+<style>{% include "style.css" %}</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="/">CleanDeed</a>
+  <nav aria-label="Main">
+    <a href="/" {% if request.url.path == "/" or request.url.path.startswith("/imports") %}aria-current="page"{% endif %}>Imports</a>
+    <a href="/reviews" {% if request.url.path.startswith("/reviews") %}aria-current="page"{% endif %}>Review{% if waiting %} <span class="count">{{ waiting }}</span>{% endif %}</a>
+    <a href="/houses" {% if request.url.path.startswith("/houses") %}aria-current="page"{% endif %}>Houses</a>
+    <a href="/rules" {% if request.url.path == "/rules" %}aria-current="page"{% endif %}>Rules</a>
+  </nav>
+</div></header>
+<main class="wrap">
+{% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+<script>
+document.querySelectorAll('time').forEach(t => { const d = new Date(t.dateTime); if (!isNaN(d)) t.textContent = d.toLocaleString([], {dateStyle:'medium', timeStyle:'short'}) });
+document.querySelectorAll('form').forEach(f => f.addEventListener('submit', e => {
+  if (f.dataset.confirm && !confirm(f.dataset.confirm)) return e.preventDefault();
+  setTimeout(() => f.querySelectorAll('button').forEach(b => b.disabled = true));
+}));
+const who = document.querySelector('input[name=actor]');
+if (who) { try { who.value ||= localStorage.getItem('reviewer') || ''; who.addEventListener('change', () => localStorage.setItem('reviewer', who.value)) } catch {} }
+</script>
+{% block script %}{% endblock %}
+</body></html>

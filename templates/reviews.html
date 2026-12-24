@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Review · CleanDeed{% endblock %}{% block main %}
+<h1>{% if waiting %}{{ waiting }} decision{{ '' if waiting == 1 else 's' }} for a person{% else %}Nothing waiting{% endif %}</h1>
+<p class="soft">Most urgent first. Conflicts, possible duplicates and prices keep data out of the export. Missing details don't: fill them when you can.</p>
+<nav class="tabs" aria-label="Filter"><a href="/reviews" {% if not kind %}aria-current="page"{% endif %}>All {{ counts.values()|sum }}</a>
+{% for k, n in counts.items() if n or k == kind %}<a href="/reviews?kind={{ k }}" {% if kind == k %}aria-current="page"{% endif %}>{{ KINDS[k] }} {{ n }}</a>{% endfor %}</nav>
+{% if reviews %}<ul class="list">{% for r in reviews %}{% set d = names[r.house] %}<li><a class="row" href="/reviews/{{ r.id }}">
+<span><span class="tag {{ 'ask' if r.kind != 'gap' }}">{{ KINDS[r.kind] }}</span></span><span class="why"><strong>{{ d.address }}, {{ d.city }}</strong><br><span class="soft">{{ r.reasons|map(attribute="text")|join("; ") }}</span></span></a></li>{% endfor %}</ul>
+{% elif not waiting %}<p class="card">Every record is settled. <a href="/export.csv">Download the clean data</a> or <a href="/">import another file</a>.</p>{% endif %}
+{% if done %}<h2>Recently decided</h2><ul class="list">{% for r in done %}<li><a class="row" href="/houses/{{ r.house }}"><span><span class="tag {{ 'bad' if r.status == 'rejected' else 'ok' }}">{{ r.status|capitalize }}</span></span><span class="why">{{ r.reasons|map(attribute="text")|join("; ") }}<br><span class="soft small">{{ r.decided_by }}, <time datetime="{{ r.decided_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ r.decided_at.strftime('%Y-%m-%d %H:%M') }} UTC</time></span></span></a></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block title %}{{ batch.filename }} · CleanDeed{% endblock %}{% block main %}
+<h1>{{ batch.filename }}</h1>
+{% if batch.status == "held" %}
+<p class="error">This import is on hold: {{ batch.note }}. The limit is 30%. No house has been changed.</p>
+<form method="post" action="/imports/{{ batch.id }}/release" class="card actions"><label for="actor">Your name</label><input id="actor" name="actor" maxlength="80">
+<button name="decision" value="accept" class="plain">Import it anyway</button><button name="decision" value="discard" class="danger">Discard this file</button></form>
+{% elif batch.status == "discarded" %}<p class="error">This file was discarded. It didn't change any house.</p>
+{% else %}
+<p>{{ batch.rows }} rows arrived and describe {{ report.houses }} house{{ '' if report.houses == 1 else 's' }}. {{ report.ready }} {{ 'is' if report.ready == 1 else 'are' }} ready to export{% if report.held %}, and {{ report.held }} {{ 'is' if report.held == 1 else 'are' }} held back until someone decides{% endif %}.{% if report.in_review %} {{ report.in_review }} conflicting row{{ '' if report.in_review == 1 else 's' }} {{ 'is' if report.in_review == 1 else 'are' }} waiting and changed nothing.{% endif %}</p>
+<div class="figures">
+  <div><b>{{ batch.rows }}</b><span>rows arrived</span></div>
+  <div><b>{{ report.fixes }}</b><span>formatting fixes in {{ report.touched }} rows</span></div>
+  <div><b>{{ report.duplicates }}</b><span>duplicate rows merged</span></div>
+  <a href="/reviews" class="{{ 'ask' if waiting }}"><b>{{ waiting }}</b><span>decisions waiting in total</span></a>
+</div>
+<div class="actions">{% if waiting %}<a class="button" href="/reviews">Start reviewing</a>{% endif %}<a class="button plain" href="/export.csv">Download clean data</a></div>
+{% endif %}
+<h2>What was found, and what happened to it</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Problem</th><th class="num">Before</th><th class="num">Fixed automatically</th><th class="num">Filled from a duplicate</th><th class="num">Decided by a person</th><th class="num">No effect on result</th><th class="num">After: still open</th></tr></thead>
+{% for label, severity, c in report.problems %}<tr><th scope="row">{{ label }}</th><td class="num" data-label="Before">{{ c.found }}</td>
+{% for name, k in (("Fixed automatically","auto"),("Filled from a duplicate","filled")) %}<td class="num {{ 'zero' if not c[k] }}" data-label="{{ name }}">{{ c[k] or "–" }}</td>{% endfor %}
+{% set person = c.human + c.removed %}<td class="num {{ 'zero' if not person }}" data-label="Decided by a person">{{ person or "–" }}</td>
+<td class="num {{ 'zero' if not c.ignored }}" data-label="No effect on result">{{ c.ignored or "–" }}</td>
+<td class="num" data-label="After: still open">{% if c.open %}<span class="tag ask">{{ c.open }}</span>{% else %}0{% endif %}</td></tr>{% else %}<tr><td>No problems found.</td></tr>{% endfor %}</table></div>
+{% if report.copied_specs %}<h2>Worth asking the sources about</h2>
+<p>{{ report.copied_specs }} houses share their exact year built and lot size with a house at a different address. That looks like copied specs. They were <strong>not</strong> merged, because a different address is a different house.</p>{% endif %}
+{% if report.rejected %}<h2>Rows not used</h2><div class="scroll"><table><thead><tr><th>Row</th><th>Address as received</th><th>Why</th></tr></thead>
+{% for r in report.rejected[:50] %}<tr><td>{{ r.row_number }}</td><td>{{ r.raw.address or "blank" }}, {{ r.raw.city }} {{ r.raw.state }}</td><td>{% for i in r.issues if i.severity == "reject" %}{{ i.message }}{% else %}Turned down by a reviewer{% endfor %}</td></tr>{% endfor %}</table></div>
+{% if report.rejected|length > 50 %}<p class="soft small">Showing the first 50 of {{ report.rejected|length }}.</p>{% endif %}{% endif %}
+<h2>Sources in this file</h2>{% include "_sources.html" %}
+{% endblock %}

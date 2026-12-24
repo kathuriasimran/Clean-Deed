@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Houses · CleanDeed{% endblock %}{% block main %}
+<h1>{{ total }} house{{ '' if total == 1 else 's' }}</h1>
+<form class="actions" style="margin:14px 0"><label for="q">Find</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="Address, city or ZIP"><button class="plain">Search</button><a class="button plain" href="/export.csv">Download clean data</a></form>
+{% if houses %}<div class="scroll"><table class="stack"><thead><tr><th>Address</th><th>City</th><th>ZIP</th><th class="num">List price</th><th class="num">Records</th><th>Status</th></tr></thead>
+{% for h in houses %}<tr><th scope="row"><a href="/houses/{{ h.id }}">{{ h.data.address }}</a></th><td data-label="City">{{ h.data.city }}, {{ h.data.state }}</td><td data-label="ZIP">{{ h.data.zip|show }}</td><td class="num" data-label="List price">{{ h.data.list_price|show("list_price") }}</td><td class="num" data-label="Records">{{ used.get(h.id, 0) }}</td><td data-label="Status"><span class="tag {{ 'ask' if h.held else 'ok' }}">{{ "Held back" if h.held else "Ready" }}</span></td></tr>{% endfor %}</table></div>
+{% if total > 300 %}<p class="soft">Showing the first 300. Search to narrow it down.</p>{% endif %}
+{% else %}<p class="card">{% if q %}No house matches “{{ q }}”.{% else %}No houses yet. <a href="/">Import a file</a> to start.{% endif %}</p>{% endif %}{% endblock %}

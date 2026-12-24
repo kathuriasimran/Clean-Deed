@@ -1,0 +1,9 @@
+<div class="scroll"><table class="stack">
+<thead><tr><th>Source</th><th>Usable on arrival</th><th class="num">Rows</th><th>Compared with last time</th></tr></thead>
+{% for t in trend %}<tr>
+<th scope="row">{{ t.source }}</th>
+<td data-label="Usable on arrival"><div>{{ t.now.score|round|int }}%<div class="meter" aria-hidden="true"><i style="width:{{ t.now.score|round|int }}%"></i></div></div></td>
+<td class="num" data-label="Rows">{{ t.now.rows }}</td>
+<td data-label="Compared with last time">{% if t.change is none %}<span class="soft">First import</span>{% elif t.too_few %}<span class="soft">Too few rows to compare</span>{% elif t.change|round|int > 0 %}<span class="up">▲ {{ t.change|round|int }} points better</span>{% elif t.change|round|int < 0 %}<span class="down">▼ {{ -(t.change|round|int) }} points worse</span>{% else %}No change{% endif %}</td>
+</tr>{% endfor %}</table></div>
+<p class="soft small" style="margin-top:8px">Usable on arrival is the share of rows that came with no missing, impossible or unreadable value. Formatting we can fix safely doesn't count against a source.</p>

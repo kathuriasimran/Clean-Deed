@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block main %}
+<h1>One trusted record per house</h1>
+<p class="soft">Import a listing file. CleanDeed fixes what is certain, asks you about what isn't, and keeps a history of both.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<section class="card" style="margin-top:18px">
+  <form action="/imports" method="post" enctype="multipart/form-data" class="actions">
+    <label for="file"><strong>CSV file</strong></label>
+    <input id="file" type="file" name="file" accept=".csv,text/csv" required>
+    <button>Import file</button>
+  </form>
+  <div class="actions" style="margin-top:14px">
+    <span class="soft">Or try a sample:</span>
+    {% for n, s in SAMPLES.items() %}<form action="/samples/{{ n }}" method="post"><button class="plain" title="{{ s[1] }}">{{ "Week 1, 187 messy rows" if n == "1" else "Week 2, a smaller update" }}</button></form>{% endfor %}
+  </div>
+</section>
+{% if imports %}
+<div class="figures">
+  <a href="/houses"><b>{{ houses }}</b><span>houses</span></a>
+  <a href="/export.csv"><b>{{ ready }}</b><span>ready to export (download)</span></a>
+  <a href="/reviews"><b>{{ held }}</b><span>held back until decided</span></a>
+  <a href="/reviews" class="{{ 'ask' if waiting }}"><b>{{ waiting }}</b><span>decisions waiting</span></a>
+</div>
+<h2>Which source needs a call?</h2>{% include "_sources.html" %}
+<h2>Imports</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>File</th><th>When</th><th class="num">Rows</th><th class="num">Usable on arrival</th><th>Status</th></tr></thead>
+{% for i in imports %}<tr><th scope="row"><a href="/imports/{{ i.id }}">{{ i.filename }}</a></th><td data-label="When"><time datetime="{{ i.created_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ i.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</time></td><td class="num" data-label="Rows">{{ i.rows }}</td><td class="num" data-label="Usable on arrival">{{ i.score|round|int }}%</td>
+<td data-label="Status"><span class="tag {{ 'ask' if i.status == 'held' else 'ok' if i.status == 'done' }}">{{ {'done':'Imported','held':'Held','discarded':'Discarded'}[i.status] }}</span></td></tr>{% endfor %}</table></div>
+<form action="/reset" method="post" style="margin-top:36px" data-confirm="Delete every import, house, decision and history entry in this demo?"><button class="danger">Clear demo data</button></form>
+{% endif %}{% endblock %}
