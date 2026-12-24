@@ -334,7 +334,7 @@ def read_edits(form: dict, suggestion: dict) -> dict:
             if value is None:
                 problems.append(f"{LABELS[name]}: '{typed}' is not an option.")
         else:
-            value, problem = check_zip(typed, suggestion["state"]) if name == "zip" else check_number(name, typed)
+            value, problem = check_zip(typed, suggestion["state"]) if name == "zip" else check_number(name, typed, reviewer=True)
             edits[name] = value
             if problem:
                 problems.append(f"{LABELS[name]}: {problem}.")

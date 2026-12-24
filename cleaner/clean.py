@@ -195,10 +195,10 @@ def parse_number(value) -> float | int | None:
     return int(number) if number == int(number) else number
 
 
-def check_number(field_: str, value) -> tuple[float | int | None, str | None]:
-    """Return (number, problem). Used for imports and for values typed by a reviewer."""
+def check_number(field_: str, value, reviewer: bool = False) -> tuple[float | int | None, str | None]:
+    """Return (number, problem). A reviewer may enter prices an import would reject."""
     number = parse_number(value)
-    low, high = rules.VALID_RANGE[field_]
+    low, high = rules.REVIEWER_PRICE_RANGE if reviewer and field_ == "list_price" else rules.VALID_RANGE[field_]
     if number is None:
         return None, f"'{value}' is not a number"
     if not low <= number <= high:
@@ -281,6 +281,7 @@ def _clean_row(number, raw, today, city_fix, orders, states_of_city) -> CleanRow
     _clean_zip(row)
     for name in NUMBERS:
         _clean_number(row, name)
+    _check_high_price(row)
     _clean_label(row, "property_type", PROPERTY_TYPES)
     _clean_label(row, "status", STATUSES)
     _clean_source(row)
@@ -341,6 +342,19 @@ def _clean_number(row, name):
         row.note(f"{name}_invalid", "flag", name, value, None, problem)
     elif not re.fullmatch(r"\d+(\.\d+)?", value.strip()):
         row.note("number_format", "fixed", name, value, row.data[name], "Read as a plain number")
+
+
+def _check_high_price(row):
+    price, arv = row.data["list_price"], row.data["arv_estimate"]
+    if not price or price <= rules.HIGH_PRICE:
+        return
+    low, high = rules.SUSPICIOUS_PRICE_TO_ARV
+    if arv and low <= price / arv <= high:
+        return
+    row.data["list_price"] = None
+    support = f"is {price / arv:,.0f} times the after-repair value {arv:,}" if arv else "has no after-repair value to support it"
+    row.note("list_price_invalid", "flag", "list_price", row.raw["list_price"], None,
+             f"{price:,} is above {rules.HIGH_PRICE:,} and {support}")
 
 
 def _clean_label(row, name, allowed):

@@ -23,14 +23,19 @@ VALID_RANGE = {
     "sqft": (300, 15_000),
     "year_built": (1800, 2100),
     "lot_sqft": (300, 5_000_000),
-    "list_price": (10_000, 5_000_000),
-    "arv_estimate": (10_000, 10_000_000),
+    "list_price": (10_000, 100_000_000),
+    "arv_estimate": (10_000, 100_000_000),
     "repair_estimate": (0, 5_000_000),
     "rent_estimate_monthly": (100, 50_000),
     "days_listed": (0, 5_000),
 }
 # A possible price that is far from the after-repair value is kept, but a human must confirm it.
 SUSPICIOUS_PRICE_TO_ARV = (0.20, 2.0)
+# Homes above this price exist, but so do filler values like 9,999,999.
+# A higher price is believed only when the after-repair value supports it.
+HIGH_PRICE = 5_000_000
+# Limits filter files; people decide. A reviewer may go beyond them, within bounds that catch typing slips.
+REVIEWER_PRICE_RANGE = (1_000, 1_000_000_000)
 
 # --- Which source wins? ----------------------------------------------------------------
 SOURCES = {
