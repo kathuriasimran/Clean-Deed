@@ -64,3 +64,11 @@ def test_blank_never_beats_a_value_and_person_beats_all():
 def test_suspicious_price():
     assert suspicious_price({"list_price": 18500, "arv_estimate": 262000})
     assert not suspicious_price({"list_price": 156000, "arv_estimate": 254000})
+
+
+def test_reviewed_price_credits_the_newest_source_that_had_it():
+    agent = rec(source="agent spreadsheet", listed_date="2026-08-13")
+    county = rec(source="county_records", listed_date="2026-06-14")
+    feed = rec(source="Partner Feed", list_price="240000", listed_date="2026-12-14")
+    for records in ([agent, county, feed], [county, feed, agent], [feed, agent, county]):  # order must not matter
+        assert survivorship(records, {"list_price": 156000})[0]["source"] == "Agent Listing"
