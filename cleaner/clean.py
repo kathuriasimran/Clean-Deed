@@ -20,7 +20,11 @@ SUFFIXES = {
     "street": "st", "str": "st", "avenue": "ave", "av": "ave", "drive": "dr", "lane": "ln",
     "court": "ct", "boulevard": "blvd", "road": "rd", "place": "pl", "terrace": "ter",
     "circle": "cir", "parkway": "pkwy", "highway": "hwy", "trail": "trl", "square": "sq",
+    "cove": "cv", "point": "pt", "plaza": "plz", "alley": "aly", "way": "way", "loop": "loop",
 }
+STREET_TYPES = set(SUFFIXES.values())
+ORDINALS = {"first": "1st", "second": "2nd", "third": "3rd", "fourth": "4th", "fifth": "5th", "sixth": "6th",
+            "seventh": "7th", "eighth": "8th", "ninth": "9th", "tenth": "10th", "eleventh": "11th", "twelfth": "12th"}
 DIRECTIONS = {"north": "n", "south": "s", "east": "e", "west": "w"}
 CITY_WORDS = {"ft": "fort", "st": "saint", "mt": "mount"}
 STATES = dict(p.split(":") for p in (
@@ -35,9 +39,16 @@ STATES = dict(p.split(":") for p in (
 PROPERTY_TYPES = {
     "single family": "Single Family", "sfh": "Single Family", "sfr": "Single Family",
     "single family home": "Single Family", "townhouse": "Townhouse", "townhome": "Townhouse",
-    "town house": "Townhouse", "duplex": "Duplex",
+    "town house": "Townhouse", "duplex": "Duplex", "triplex": "Triplex", "fourplex": "Fourplex",
+    "quadplex": "Fourplex", "multi family": "Multi-Family", "multifamily": "Multi-Family", "apartment": "Multi-Family",
+    "condo": "Condo", "condominium": "Condo", "manufactured": "Manufactured", "manufactured home": "Manufactured",
+    "mobile home": "Manufactured", "land": "Land", "vacant land": "Land", "lot": "Land",
 }
-STATUSES = {"new": "New", "active": "Active", "pending": "Pending"}
+STATUSES = {
+    "new": "New", "active": "Active", "coming soon": "Coming Soon", "contingent": "Contingent", "pending": "Pending",
+    "under contract": "Pending", "sold": "Sold", "closed": "Sold", "withdrawn": "Withdrawn", "cancelled": "Withdrawn",
+    "canceled": "Withdrawn", "off market": "Withdrawn", "expired": "Expired",
+}
 BLANKS = {"", "n/a", "na", "null", "none", "nan", "-", "--", "?", "unknown", "tbd"}
 HEADER_ALIASES = {
     "price": "list_price", "asking_price": "list_price", "arv": "arv_estimate", "zip_code": "zip",
@@ -49,7 +60,7 @@ NUMBERS = list(rules.VALID_RANGE)
 
 ISSUE_LABELS = {
     "address_format": "Address format", "city_name": "City spelling or casing",
-    "state_format": "State format", "zip_format": "ZIP+4 shortened", "zip_missing": "ZIP missing",
+    "state_format": "State format", "zip_format": "ZIP format", "zip_missing": "ZIP missing",
     "zip_invalid": "ZIP wrong", "number_format": "Number written as text",
     "date_format": "Date format", "date_ambiguous": "Date unclear", "date_invalid": "Date unreadable",
     "date_future": "Listing date in the future", "date_missing": "Listing date missing",
@@ -130,7 +141,7 @@ def canonical_address(value: str) -> tuple[str, str, str] | None:
     found = re.search(r"\s(?:apt|apartment|unit|ste|suite|#)\s*#?\s*([\w-]+)\s*$", text)
     if found:
         unit, text = found.group(1), text[:found.start()]
-    words = text.split()
+    words = [ORDINALS.get(w, w) for w in text.split()]
     if len(words) < 2 or not re.fullmatch(r"\d+[a-z]?(-\d+)?", words[0]):
         return None
     number, street = words[0], words[1:]
@@ -141,8 +152,15 @@ def canonical_address(value: str) -> tuple[str, str, str] | None:
 
 
 def display_address(number: str, street: str, unit: str) -> str:
-    words = [w if w[0].isdigit() else w.capitalize() for w in street.split()]
+    short = lambda w: len(w) <= 4 and w not in STREET_TYPES and not set(w) & set("aeiouy")  # MLK, NW
+    words = [w if w[0].isdigit() else w.upper() if short(w) else w.capitalize() for w in street.split()]
     return " ".join([number.upper(), *words]) + (f" Unit {unit.upper()}" if unit else "")
+
+
+def has_street_type(street: str) -> bool:
+    """True for 'hickory ln', False for 'hickory'."""
+    words = street.split()
+    return len(words) > 1 and words[-1] in STREET_TYPES
 
 
 def split_key(key: str) -> tuple[str, str, str, str, str]:
@@ -195,24 +213,34 @@ def parse_number(value) -> float | int | None:
     return int(number) if number == int(number) else number
 
 
-def check_number(field_: str, value, reviewer: bool = False) -> tuple[float | int | None, str | None]:
+def valid_range(field_: str, today: date | None = None, reviewer: bool = False) -> tuple[float, float]:
+    if reviewer and field_ == "list_price":
+        return rules.REVIEWER_PRICE_RANGE
+    low, high = rules.VALID_RANGE[field_]
+    return low, (today or date.today()).year + rules.NEW_BUILD_YEARS if high is None else high
+
+
+def check_number(field_: str, value, today: date | None = None, reviewer: bool = False) -> tuple[float | int | None, str | None]:
     """Return (number, problem). A reviewer may enter prices an import would reject."""
     number = parse_number(value)
-    low, high = rules.REVIEWER_PRICE_RANGE if reviewer and field_ == "list_price" else rules.VALID_RANGE[field_]
+    low, high = valid_range(field_, today, reviewer)
     if number is None:
         return None, f"'{value}' is not a number"
     if not low <= number <= high:
-        return None, f"{number:,} is outside the possible range {low:,} to {high:,}"
+        shown = [str(n) if field_ == "year_built" else f"{n:,}" for n in (number, low, high)]
+        return None, "{} is outside the possible range {} to {}".format(*shown)
     return number, None
 
 
 def check_zip(value, state: str) -> tuple[str | None, str | None]:
     text = re.sub(r"\.0$", "", _squash(value))
+    ranges = rules.ZIP_PREFIXES.get(state)
+    if re.fullmatch(r"\d{4}", text) and ranges and ranges[0][1] < 100:
+        text = "0" + text  # spreadsheets drop the first zero of ZIPs like 02139
     match = re.fullmatch(r"(\d{5})(?:-?\d{4})?", text)
     if not match:
         return None, f"'{text}' is not a 5-digit ZIP"
     prefix = int(match.group(1)[:3])
-    ranges = rules.ZIP_PREFIXES.get(state)
     if ranges and not any(a <= prefix <= b for a, b in ranges):
         return None, f"{match.group(1)} is not a {state} ZIP"
     return match.group(1), None
@@ -280,8 +308,9 @@ def _clean_row(number, raw, today, city_fix, orders, states_of_city) -> CleanRow
     _clean_location(row, city_fix, states_of_city)
     _clean_zip(row)
     for name in NUMBERS:
-        _clean_number(row, name)
-    _check_high_price(row)
+        _clean_number(row, name, today)
+    _check_extreme_price(row)
+    _check_extreme_size(row)
     _clean_label(row, "property_type", PROPERTY_TYPES)
     _clean_label(row, "status", STATUSES)
     _clean_source(row)
@@ -328,33 +357,60 @@ def _clean_zip(row):
     if problem:
         row.note("zip_invalid", "flag", "zip", value, None, problem)
     elif row.data["zip"] != value:
-        row.note("zip_format", "fixed", "zip", value, row.data["zip"], "Kept the 5-digit ZIP")
+        row.note("zip_format", "fixed", "zip", value, row.data["zip"], "Standard 5-digit ZIP")
 
 
-def _clean_number(row, name):
+def _clean_number(row, name, today):
     value = row.raw.get(name)
     if _blank(value):
         row.data[name] = None
         row.note(f"{name}_missing", "flag", name, "", None, "No value")
         return
-    row.data[name], problem = check_number(name, value)
+    row.data[name], problem = check_number(name, value, today)
     if problem:
         row.note(f"{name}_invalid", "flag", name, value, None, problem)
     elif not re.fullmatch(r"\d+(\.\d+)?", value.strip()):
         row.note("number_format", "fixed", name, value, row.data[name], "Read as a plain number")
 
 
-def _check_high_price(row):
+def _check_extreme_price(row):
+    """A very low or very high price is believed only when it fits what the house is worth."""
     price, arv = row.data["list_price"], row.data["arv_estimate"]
-    if not price or price <= rules.HIGH_PRICE:
+    if not price or rules.LOW_PRICE <= price <= rules.HIGH_PRICE:
         return
     low, high = rules.SUSPICIOUS_PRICE_TO_ARV
     if arv and low <= price / arv <= high:
         return
     row.data["list_price"] = None
-    support = f"is {price / arv:,.0f} times the after-repair value {arv:,}" if arv else "has no after-repair value to support it"
-    row.note("list_price_invalid", "flag", "list_price", row.raw["list_price"], None,
-             f"{price:,} is above {rules.HIGH_PRICE:,} and {support}")
+    limit = f"below {rules.LOW_PRICE:,}" if price < rules.LOW_PRICE else f"above {rules.HIGH_PRICE:,}"
+    if not arv:
+        support = "has no after-repair value to support it"
+    elif price < arv:
+        support = f"is only {price / arv:.1%} of the after-repair value {arv:,}"
+    else:
+        support = f"is {price / arv:,.0f} times the after-repair value {arv:,}"
+    row.note("list_price_invalid", "flag", "list_price", row.raw["list_price"], None, f"{price:,} is {limit} and {support}")
+
+
+def _check_extreme_size(row):
+    """A very small home is believed as a studio or one-bedroom, a very large one if it fits on its lot."""
+    size, beds, lot = row.data["sqft"], row.data["beds"], row.data["lot_sqft"]
+    if not size or rules.SMALL_HOME <= size <= rules.LARGE_HOME:
+        return
+    if size < rules.SMALL_HOME:
+        if beds is not None and beds <= 1:
+            return
+        why = f"{size:,} square feet is too small for {beds} bedrooms" if beds else f"{size:,} square feet is too small without knowing the bedrooms"
+    else:
+        if lot and size <= lot:
+            return
+        why = f"{size:,} square feet does not fit on a {lot:,} square foot lot" if lot else f"{size:,} square feet has no lot size to support it"
+    row.data["sqft"] = None
+    row.note("sqft_invalid", "flag", "sqft", row.raw["sqft"], None, why)
+
+
+def find_label(value: str, allowed: dict) -> str | None:
+    return allowed.get(re.sub(r"[\s_\-]+", " ", value.strip().lower()))
 
 
 def _clean_label(row, name, allowed):
@@ -363,7 +419,7 @@ def _clean_label(row, name, allowed):
         row.data[name] = None
         row.note(f"{name}_missing", "flag", name, "", None, "No value")
         return
-    label = allowed.get(re.sub(r"[\s_\-]+", " ", value.strip().lower()))
+    label = find_label(value, allowed)
     row.data[name] = label
     if label is None:
         row.note("unknown_label", "flag", name, value, None, f"'{value}' is not a known {name.replace('_', ' ')}")
@@ -373,7 +429,7 @@ def _clean_label(row, name, allowed):
 
 def _clean_source(row):
     value = row.raw.get("source", "")
-    label = rules.SOURCES.get(re.sub(r"[\s_\-]+", " ", value.strip().lower()))
+    label = find_label(value, rules.SOURCES)
     row.data["source"] = label or _squash(value).title() or "Unknown"
     if label is None:
         row.note("source_unknown", "flag", "source", value, row.data["source"], "Not one of the five sources, so it ranks last")

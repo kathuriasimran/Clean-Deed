@@ -80,6 +80,19 @@ class Review(Base):
     decided_by: Mapped[str | None] = mapped_column(String(80))
 
 
+class Suggestion(Base):
+    """What the AI advised on a review, and whether the person agreed. One per version of the question."""
+    __tablename__ = "suggestions"
+    id: Mapped[str] = mapped_column(String(12), primary_key=True, default=new_id)
+    review_id: Mapped[str] = mapped_column(String(12), index=True)
+    question_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    option: Mapped[str] = mapped_column(String(20))
+    label: Mapped[str] = mapped_column(Text)  # the option in words
+    reason: Mapped[str] = mapped_column(Text)
+    followed: Mapped[bool | None] = mapped_column(Boolean)  # None until decided, or when the AI wasn't sure
+
+
 class Audit(Base):
     """Append-only. Who changed what, from what, to what, and why."""
     __tablename__ = "audit_logs"

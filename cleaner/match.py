@@ -4,7 +4,7 @@ from itertools import combinations
 from rapidfuzz import fuzz
 
 from . import rules
-from .clean import split_key
+from .clean import has_street_type, split_key
 
 LABELS = {
     "address": "Address", "city": "City", "state": "State", "zip": "ZIP", "property_type": "Property type",
@@ -13,10 +13,11 @@ LABELS = {
     "rent_estimate_monthly": "Monthly rent", "days_listed": "Days listed", "status": "Status", "source": "Source",
     "listed_date": "Listing date",
 }
-EXACT = ["zip", "property_type", "beds", "baths", "year_built"]
+EXACT = ["zip", "property_type", "beds", "baths"]
 TOLERANCE = {
     "sqft": rules.SIZE_TOLERANCE, "lot_sqft": rules.SIZE_TOLERANCE,
     "list_price": rules.PRICE_TOLERANCE, "arv_estimate": rules.PRICE_TOLERANCE,
+    "rent_estimate_monthly": rules.RENT_TOLERANCE,
 }
 
 
@@ -31,12 +32,35 @@ def conflicts(a: dict, b: dict) -> list[dict]:
     for name in EXACT:
         if a.get(name) is not None and b.get(name) is not None and a[name] != b[name]:
             found.append({"field": name, "text": f"{LABELS[name]} disagrees: {a[name]} or {b[name]}"})
+    years = [r["year_built"] for r in (a, b) if r.get("year_built") is not None]
+    if len(years) == 2 and abs(years[0] - years[1]) > rules.YEAR_TOLERANCE:
+        found.append({"field": "year_built", "text": f"Year built disagrees: {years[0]} or {years[1]}"})
     for name, limit in TOLERANCE.items():
         if a.get(name) is not None and b.get(name) is not None and difference(a[name], b[name]) > limit:
             low, high = sorted([a[name], b[name]])
             found.append({"field": name, "text": f"{LABELS[name]} differs by {difference(low, high):.0%}: "
                                                  f"{low:,} or {high:,} (limit {limit:.0%})"})
+    spreads = [spread(a), spread(b)]
+    if None not in spreads and changes_the_deal(*spreads):
+        low, high = sorted(spreads)
+        field = next(f for f in ("list_price", "repair_estimate", "arv_estimate") if a[f] != b[f])
+        found.append({"field": field, "text": f"The deal changes: {money(high)} or {money(low)} left after price and repairs"})
     return found
+
+
+def spread(data: dict) -> float | None:
+    """Estimated money left over: after-repair value minus price minus repairs. Leaves out selling and loan costs."""
+    values = [data.get(f) for f in ("arv_estimate", "list_price", "repair_estimate")]
+    return None if None in values else values[0] - values[1] - values[2]
+
+
+def changes_the_deal(a: float, b: float) -> bool:
+    low, high = sorted([a, b])
+    return high > 0 and (low <= 0 or low < high * rules.SPREAD_DROP)
+
+
+def money(amount: float) -> str:
+    return f"{'-' if amount < 0 else ''}${abs(amount):,.0f}"
 
 
 def group_conflicts(records: list[dict]) -> list[dict]:
@@ -48,14 +72,45 @@ def group_conflicts(records: list[dict]) -> list[dict]:
     return list(seen.values())
 
 
-def is_near_duplicate(key_a: str, key_b: str) -> float | None:
-    """Similarity (85 to 99.9) if only the street name is slightly different, else None."""
-    number_a, street_a, *rest_a = split_key(key_a)
-    number_b, street_b, *rest_b = split_key(key_b)
-    if number_a != number_b or rest_a != rest_b or street_a == street_b:
+def same_details(a: dict, b: dict) -> bool:
+    """ZIP, year built and lot size are all known and agree. Strong evidence, but never proof on its own."""
+    if any(r.get(f) is None for r in (a, b) for f in ("zip", "year_built", "lot_sqft")):
+        return False
+    return (a["zip"] == b["zip"] and abs(a["year_built"] - b["year_built"]) <= rules.YEAR_TOLERANCE
+            and difference(a["lot_sqft"], b["lot_sqft"]) <= rules.SIZE_TOLERANCE)
+
+
+def missing_street_type(short: str, full: str) -> bool:
+    """'hickory' against 'hickory ln'."""
+    return not has_street_type(short) and has_street_type(full) and full.rsplit(" ", 1)[0] == short
+
+
+def is_near_duplicate(key_a: str, key_b: str, a: dict | None = None, b: dict | None = None) -> str | None:
+    """Why two different addresses might be one house, or None. A person always decides."""
+    number_a, street_a, unit_a, *place_a = split_key(key_a)
+    number_b, street_b, unit_b, *place_b = split_key(key_b)
+    if number_a != number_b or place_a != place_b:
         return None
+    if street_a == street_b:
+        return "One address has a unit number and the other doesn't" if bool(unit_a) != bool(unit_b) else None
+    if unit_a != unit_b:
+        return None
+    if missing_street_type(street_a, street_b) or missing_street_type(street_b, street_a):
+        return "One address is missing its street type"
+    digits_a, digits_b = ("".join(c for c in s if c.isdigit()) for s in (street_a, street_b))
     score = fuzz.ratio(street_a, street_b)
-    return score if score >= rules.STREET_SIMILARITY else None
+    if score >= rules.STREET_SIMILARITY and digits_a == digits_b:  # 12th Ave and 13th Ave are two streets
+        return f"Street names are {score:.0f}% similar"
+    if a and b and same_details(a, b):
+        return "The street names differ, but house number, ZIP, year built and lot size agree"
+    return None
+
+
+def fuller_address(key_a: str, key_b: str) -> bool:
+    """True when A has a street type or unit that B is missing."""
+    _, street_a, unit_a, *_ = split_key(key_a)
+    _, street_b, unit_b, *_ = split_key(key_b)
+    return missing_street_type(street_b, street_a) or (street_a == street_b and bool(unit_a) and not unit_b)
 
 
 def _rank(source: str, priority: list[str]) -> int:
