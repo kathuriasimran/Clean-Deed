@@ -22,6 +22,16 @@ ROWS = [
     "W007,P202,77 Cottonwood Ct,Memphis,TN,38104,Duplex,4,2,2210,1962,7400,142000,221000,30000,1980,3,New,county_records,2026-12-18",
     "W008,P203,3310 Alder St Unit 2,Atlanta,GA,30312,Townhouse,3,2.5,1580,2004,2100,265000,338000,22000,2350,6,New,agent spreadsheet,2026-12-17",
     "W009,P203,3310 Alder St Unit 3,Atlanta,GA,30312,Townhouse,3,2.5,1580,2004,2100,268000,338000,22000,2350,6,New,agent spreadsheet,2026-12-17",
+    # A Dallas house with a Houston ZIP.
+    "W023,P205,912 Pecan Ave,Dallas,TX,77002,Single Family,3,2,1510,1978,6200,148000,226000,24000,1780,5,New,Partner Feed,2026-12-16",
+    # One street written two ways. Spelling can't tell, but the same number, ZIP, year and lot is suspicious.
+    "W024,P206,20 Martin Luther King Jr Blvd,Atlanta,GA,30312,Condo,2,2,1120,2008,1800,198000,259000,15000,1690,8,New,county_records,2026-12-10",
+    "W025,P207,20 MLK Blvd,Atlanta,GA,30312,Condo,2,2,1120,2008,1800,201000,259000,15000,1690,3,Active,agent spreadsheet,2026-12-16",
+    # Only 6% apart, but one record leaves a gain and the other a loss.
+    "W026,P208,655 Juniper Way,Memphis,TN,38104,Single Family,3,1,1240,1955,6000,150000,190000,35000,1450,10,Active,Partner Feed,2026-12-11",
+    "W027,P208,655 Juniper Way,Memphis,TN,38104,Single Family,3,1,1240,1955,6000,159000,190000,35000,1450,4,Active,agent spreadsheet,2026-12-17",
+    # A public building with a real address and no ZIP, so the ZIP lookup has something to find. Not a real listing.
+    "W028,P209,4600 Silver Hill Rd,Washington,DC,,Multi-Family,8,6,9800,2006,42000,2400000,3300000,400000,21000,2,Active,manual entry,2026-12-18",
     # No house number: cannot be tied to a house.
     "W010,P204,Larkspur Lane,Dallas,TX,75214,Single Family,3,2,1500,1990,6000,175000,240000,20000,1900,9,New,manual entry,2026-12-13",
 ]
@@ -34,6 +44,8 @@ for n, pid in enumerate(["P003", "P004", "P005", "P006", "P007", "P012", "P013",
     r["days_listed"] = int(r["days_listed"]) + 7
     if pid == "P014":
         r["zip"] = ""
+    if pid == "P004":
+        r["address"] = r["address"].rsplit(" ", 1)[0]  # street type missing, but every other detail matches
     ROWS.append(",".join(str(r[c]) for c in HEADER))
 with open(ROOT / "samples/week-2-update.csv", "w", newline="") as out:
     csv.writer(out, lineterminator="\n").writerow(HEADER)
