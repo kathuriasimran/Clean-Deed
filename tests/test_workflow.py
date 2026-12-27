@@ -94,16 +94,16 @@ def test_choosing_the_old_value_is_still_recorded(db, load):
     assert any(a.actor == "Priya" and a.field == "list_price" and a.new == "156000" for a in service.history(db, house))
 
 
-def test_conflict_between_new_rows_with_one_ticked(db, load):
+@pytest.mark.parametrize("typed", [None, "156000", "240000", "199000"])
+def test_what_the_page_shows_is_what_gets_saved(db, load, typed):
     load({}, {"list_price": "240000"})
     assert exported(db) == []
     [review] = reviews(db)
-    keep = db.scalar(select(Record.id).where(Record.row_number == 2))
-    # The page sent the suggestion computed from both rows; leaving it untouched must not pin it.
-    suggestion = service.review_context(db, review)["suggestion"]
-    form = {f: "" if suggestion[f] is None else str(suggestion[f]) for f in service.EDITABLE}
-    service.decide(db, review.id, "approve", "", form, use=[keep])
-    assert exported(db)[0]["list_price"] == "156000" and houses(db)[0].overrides == {}
+    shown = service.review_context(db, review)["suggestion"]
+    form = {f: "" if shown[f] is None else str(shown[f]) for f in service.EDITABLE} | ({"list_price": typed} if typed else {})
+    service.decide(db, review.id, "approve", "", form)
+    assert {f: exported(db)[0][f] for f in ("list_price", "beds", "sqft")} == {f: form[f] for f in ("list_price", "beds", "sqft")}
+    assert typed or houses(db)[0].overrides == {}  # leaving the suggestion alone must not pin it
 
 
 def test_third_record_joins_the_open_conflict(db, load):
