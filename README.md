@@ -70,12 +70,13 @@ uvicorn app:app --reload           # http://localhost:8000
 | --- | --- | --- |
 | `DATABASE_URL` | On Vercel | Locally, the app uses a SQLite file |
 | `ANTHROPIC_API_KEY` | No | The "Ask AI" buttons are hidden and everything else works |
+| `GEMINI_API_KEY` | No | A free alternative to the key above, used only if that one is not set. On the free tier Google may use what is sent to improve its products, so it is fine for this made-up data but not for real records |
 | `AI_MODEL` | No | Uses the model named in `rules.py` |
 
 ## Tests
 
 ```bash
-pytest                             # 137 tests: cleaning, matching, workflow, web pages
+pytest                             # 146 tests: cleaning, matching, workflow, web pages
 python scripts/evaluate.py         # matching accuracy on generated files with known answers
 ```
 
