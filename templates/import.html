@@ -3,7 +3,7 @@
 {% if batch.status == "held" %}
 <p class="error">This import is on hold: {{ batch.note }}. The limit is 30%. No house has been changed.</p>
 <form method="post" action="/imports/{{ batch.id }}/release" class="card actions"><label for="actor">Your name</label><input id="actor" name="actor" maxlength="80">
-<button name="decision" value="accept" class="plain">Import it anyway</button><button name="decision" value="discard" class="danger">Discard this file</button></form>
+<button name="decision" value="accept" class="plain">Import it anyway</button><button name="decision" value="discard" class="danger" data-confirm="Discard this whole file? None of its {{ batch.rows }} rows will be used. To use it later, you would import it again.">Discard this file</button></form>
 {% elif batch.status == "discarded" %}<p class="error">This file was discarded. It didn't change any house.</p>
 {% else %}
 <p>{{ batch.rows }} rows arrived and describe {{ report.houses }} house{{ '' if report.houses == 1 else 's' }}. {{ report.ready }} {{ 'is' if report.ready == 1 else 'are' }} ready to export{% if report.held %}, and {{ report.held }} {{ 'is' if report.held == 1 else 'are' }} held back until someone decides{% endif %}.{% if report.in_review %} {{ report.in_review }} conflicting row{{ '' if report.in_review == 1 else 's' }} {{ 'is' if report.in_review == 1 else 'are' }} waiting and changed nothing.{% endif %}</p>
@@ -11,9 +11,10 @@
   <div><b>{{ batch.rows }}</b><span>rows arrived</span></div>
   <div><b>{{ report.fixes }}</b><span>formatting fixes in {{ report.touched }} row{{ "" if report.touched == 1 else "s" }}</span></div>
   <div><b>{{ report.duplicates }}</b><span>duplicate rows merged</span></div>
-  <a href="/reviews" class="{{ 'ask' if waiting }}"><b>{{ waiting }}</b><span>decisions waiting in total</span></a>
+  {% set mine = report.questions.values()|sum %}<a href="/reviews?file={{ batch.id }}" class="{{ 'ask' if mine }}"><b>{{ mine }}</b><span>question{{ '' if mine == 1 else 's' }} for you from this file{% if waiting > mine %} ({{ waiting }} in total){% endif %}</span></a>
 </div>
-<div class="actions">{% if waiting %}<a class="button" href="/reviews">Start reviewing</a>{% endif %}<a class="button plain" href="/export.csv">Download clean data</a></div>
+{% if report.questions %}<h2>What this file needs from you</h2><ul class="list" style="margin-bottom:18px">{% for k in KINDS if report.questions[k] %}<li><a class="row" href="/reviews?kind={{ k }}&amp;file={{ batch.id }}"><span><span class="tag {{ 'ask' if k != 'gap' }}">{{ KINDS[k] }}</span></span><span class="why"><strong>{{ report.questions[k] }}</strong> <span class="soft">{{ {"conflict":"The records don't match, so choose the right values","near":"Say if it's one house or two","price":"Type or confirm the price","zip":"The ZIP may belong to another city","gap":"Fill in what you know, or leave it empty"}[k] }}</span></span></a></li>{% endfor %}</ul>{% endif %}
+<div class="actions">{% if report.questions %}<a class="button" href="/reviews?file={{ batch.id }}">Start answering</a>{% endif %}<a class="button plain" href="/export.csv">Download clean data</a></div>
 {% endif %}
 <h2>What was found, and what happened to it</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>Problem</th><th class="num">Before</th><th class="num">Fixed automatically</th><th class="num">Filled from a duplicate</th><th class="num">Decided by a person</th><th class="num">Not used</th><th class="num">After: still open</th></tr></thead>

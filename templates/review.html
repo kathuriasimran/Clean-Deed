@@ -1,32 +1,55 @@
 {% extends "base.html" %}
-{% from "_editor.html" import editor %}
+{% from "_editor.html" import editor %}{% from "_house.html" import house as draw, robot %}
 {% block title %}{{ suggestion.address }} · CleanDeed{% endblock %}{% block main %}
-<p class="small"><a href="/reviews">‹ All decisions</a></p>
-<h1>{{ suggestion.address }}, {{ suggestion.city }}, {{ suggestion.state }}</h1>
-<p>{{ {"conflict":"These records have the same address but disagree. Which values are right?","near":"These two addresses look alike. Is this one house or two?","price":"This house is held back because its price can't be trusted. What is the real price?","zip":"This ZIP seems to belong to another city. Check it, then type the right one or confirm it.","gap":"Some details are missing. Fill in what you know, or accept them as unknown."}[review.kind] }}</p>
+<div class="progress small"><a href="/reviews{{ query }}">‹ All questions</a><span class="soft">Question {{ number }} of {{ total }}</span>{% if next_url %}<a href="{{ next_url }}">Skip for now</a>{% endif %}</div>
+<h1 class="with-house">{{ draw(suggestion, "waiting", 52) }}<span>{{ suggestion.address }}, {{ suggestion.city }}, {{ suggestion.state }}</span></h1>
+<p>{{ QUESTIONS[review.kind] }}</p>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-<ul>{% for r in review.reasons %}<li>{{ r.text }}</li>{% endfor %}</ul>
-{% if suggestion_ai %}<section class="card advice"><p><strong>{{ "AI isn't sure" if suggestion_ai.option == "not_sure" else "AI suggests: " ~ suggestion_ai.label }}</strong></p><p>{{ suggestion_ai.reason }}</p>{% if review.kind == "conflict" and suggestion_ai.option != "not_sure" %}{% set advised = columns["ABCDEFGHIJ".index(suggestion_ai.option)][1] %}<p>{% for f in focus if advised[f] is not none %}<button type="button" class="plain" data-field="{{ f }}" data-value="{{ advised[f] }}">Use {{ LABELS[f]|lower }} {{ advised[f]|show(f) }}</button> {% endfor %}</p>{% endif %}<p class="soft small">Only a suggestion. It can be wrong, so check the records below. You decide.</p></section>
-{% elif can_suggest %}<form method="post" action="/reviews/{{ review.id }}/suggest" class="card advice actions"><button class="plain">Ask AI for a suggestion</button><span class="soft small">It weighs the records and explains its reasoning. It never changes anything.</span></form>{% endif %}
-{% if "zip" in focus and review.kind in ("gap", "zip") %}{% if found_zip %}<p class="card advice"><strong>Suggested ZIP: {{ found_zip[0] }}</strong><br>The US Census address lookup matched {{ found_zip[1] }}. Check that this is the same address, then save.</p>
-{% else %}<form method="post" action="/reviews/{{ review.id }}/zip" class="card advice actions"><button class="plain">Look up ZIP</button><span class="soft small">Sends only the street, city and state to the US Census Bureau. Works for real addresses.</span></form>{% endif %}{% endif %}
-<form method="post" action="/reviews/{{ review.id }}" id="decide">
+{% if review.kind != "gap" %}<ul>{% for r in review.reasons %}<li>{{ r.text }}</li>{% endfor %}</ul>{% endif %}
+{% if suggestion_ai or can_suggest %}<section class="ai" aria-label="AI suggestion">{{ robot(68) }}<div class="bubble">
+{% if suggestion_ai %}<p><strong>{{ "AI isn't sure" if suggestion_ai.option == "not_sure" else "AI suggests: " ~ suggestion_ai.label }}</strong></p><p>{{ suggestion_ai.reason }}</p>{% if review.kind == "conflict" and suggestion_ai.option != "not_sure" %}{% set advised = columns["ABCDEFGHIJ".index(suggestion_ai.option)][1] %}<p>{% for f in focus if advised[f] is not none %}<button type="button" class="plain" data-field="{{ f }}" data-value="{{ advised[f] }}">Use {{ LABELS[f]|lower }} {{ advised[f]|show(f) }}</button> {% endfor %}</p>{% endif %}<p class="soft small">I can be wrong, so check the records below. You decide.</p>
+{% else %}<form method="post" action="/reviews/{{ review.id }}/suggest{{ query }}"><div class="ask-ai"><p><strong>Not sure? I can read the records and tell you what I think.</strong></p><p><button class="plain">Ask AI for a suggestion</button></p><p class="soft small">I only suggest. I never change anything.</p></div><p class="thinking" role="status"><i></i><i></i><i></i> Thinking it through</p></form>{% endif %}</div></section>{% endif %}
+{% if "zip" in focus and review.kind in ("gap", "zip") %}<section class="card advice" id="zip-advice" data-url="/reviews/{{ review.id }}/zip" aria-live="polite"><p><strong>Looking up the ZIP…</strong></p><p class="soft small">Sends only the street, city and state to the US Census Bureau.</p></section>{% endif %}
+{% macro save() %}<div class="card actions" style="margin-top:18px"><label for="actor">Your name</label><input id="actor" name="actor" maxlength="80" value="{{ form.get('actor','') }}" placeholder="For the history">
+{% set ok, no = {"conflict":("Save these values","Use none of these records"),"near":("Same house, merge them","Two houses, keep both"),"price":("Confirm price","Remove this house"),"zip":("Save this ZIP","Remove this house"),"gap":("Save","Remove this house")}[review.kind] %}
+<button name="decision" value="approve">{{ ok }}</button><button name="decision" value="reject" class="{{ 'plain' if review.kind == 'near' else 'danger' }}" formnovalidate{% if review.kind != "near" %} data-confirm="{{ "Use none of these records? The new values will be turned down, and the same records won't be asked about again. This can't be undone here." if review.kind == "conflict" else "Remove this house from your clean data? It will leave your list and your download. You can put it back later: open Houses and choose Removed." }}"{% endif %}>{{ no }}</button></div>{% endmacro %}
+<form method="post" action="/reviews/{{ review.id }}{{ query }}" id="decide">
 {% if review.kind in ("price", "gap", "zip") %}
-<div class="card actions">{% for f in focus %}<div><label for="f-{{ f }}"><strong>{{ LABELS[f] }}</strong></label><br>{{ editor(f, suggestion, form, "f-" ~ f) }}</div>{% endfor %}</div>
-<h2>What each record says</h2>
+<div class="card ask-for">{% for f in focus %}<div><label for="f-{{ f }}"><strong>{{ LABELS[f] }}</strong></label>
+{% for said, why in blanks(used, f) if suggestion[f] is none %}<p class="soft small">{% if said %}The file said “{{ said }}”. We didn't use it{% if why %}: {{ why[0]|lower ~ why[1:] }}{% endif %}.{% else %}The file left this empty.{% endif %}</p>{% endfor %}{{ editor(f, suggestion, form, "f-" ~ f) }}</div>{% endfor %}
+{% if review.kind == "gap" %}<p class="small"><strong>Don't know?</strong> Leave it empty and press Save. The house stays in your data and we won't ask again.</p>{% endif %}</div>
+{{ save() }}
+<h2>Everything we received about this house</h2>
 {% endif %}
-{% if review.kind == "conflict" %}<fieldset class="card" style="margin:0 0 14px"><legend class="small">Which new records should count?</legend><div class="actions">{% for r in records %}<label><input type="checkbox" name="use" value="{{ r.id }}" style="min-height:0" {% if not form or r.id in form.getlist("use") %}checked{% endif %}> {{ r.data.source }}, row {{ r.row_number }}</label>{% endfor %}</div></fieldset>{% endif %}
+{% if review.kind == "conflict" %}<fieldset class="card" style="margin:0 0 14px"><legend class="small">Untick any record you don't trust</legend><div class="actions">{% for r in records %}<label><input type="checkbox" name="use" value="{{ r.id }}" style="min-height:0" {% if not form or r.id in form.getlist("use") %}checked{% endif %}> {{ r.data.source }}, row {{ r.row_number }}</label>{% endfor %}</div></fieldset>{% endif %}
+{% if review.kind == "near" %}<fieldset class="card" style="margin:0 0 14px"><legend class="small">If it's one house, which address is right?</legend><div class="actions">{% for c in columns %}<label><input type="radio" name="address" value="{{ c[1].address }}" required style="min-height:0" {% if (form.get("address") or fuller) == c[1].address %}checked{% endif %}> {{ c[1].address }}</label>{% endfor %}</div></fieldset>{% endif %}
+{% if review.kind in ("conflict", "near") %}<p class="soft small">Click any value to use it. The last column is what will be saved.</p>{% endif %}
 <div class="scroll"><table class="compare stack"><thead><tr><th>Field</th>
 {% for c in columns %}{% set r = c[0] %}<th scope="col">{% if r is string %}{{ r }}{% if review.kind == "near" %}<br>{{ c[1].address }}{% endif %}{% else %}{{ c[1].source }}<br><span class="small">Row {{ r.row_number }}{% if c[1].listed_date %}, listed {{ c[1].listed_date }}{% else %}, no valid date{% endif %}</span>{% endif %}</th>{% endfor %}
-{% if review.kind in ("conflict","near") %}<th class="final" scope="col">Final value<br><span class="small">Starts with the usual rule (newest price). Change it if needed</span></th>{% endif %}</tr></thead>
+{% if review.kind in ("conflict","near") %}<th class="final" scope="col">Will be saved<br><span class="small">Filled in for you. Change anything that's wrong</span></th>{% endif %}</tr></thead>
 {% for f, differs in rows %}<tr {% if differs %}class="differs"{% endif %}><th scope="row">{{ LABELS[f] }}</th>
-{% for c in columns %}<td data-label="{{ c[0] if c[0] is string else c[1].source ~ ', row ' ~ c[0].row_number }}">{% if review.kind in ("conflict","near") and c[1][f] is not none %}<button type="button" data-field="{{ f }}" data-value="{{ c[1][f] }}" title="Use this value">{{ c[1][f]|show(f) }}</button>{% else %}{{ c[1][f]|show(f) }}{% if c[0] is not string and c[1][f] is none and c[0].raw.get(f) %} <span class="small soft">received “{{ c[0].raw.get(f) }}”</span>{% endif %}{% endif %}</td>{% endfor %}
-{% if review.kind in ("conflict","near") %}<td class="final" data-label="Final value">{{ editor(f, suggestion, form) }}</td>{% endif %}</tr>{% endfor %}
-{% if review.kind in ("conflict", "near", "price") %}<tr><th scope="row">Left over<br><span class="small soft">Estimate: ARV minus price and repairs</span></th>{% for c in columns %}{% set left = c[1]|spread %}<td data-label="{{ c[0] if c[0] is string else c[1].source ~ ', row ' ~ c[0].row_number }}">{{ "—" if left is none else left|money }}</td>{% endfor %}{% if review.kind != "price" %}<td class="final"></td>{% endif %}</tr>{% endif %}</table></div>
+{% for c in columns %}<td data-label="{{ c[0] if c[0] is string else c[1].source ~ ', row ' ~ c[0].row_number }}">{% if review.kind in ("conflict","near") and c[1][f] is not none %}<button type="button" data-field="{{ f }}" data-value="{{ c[1][f] }}" title="Use this value">{{ c[1][f]|show(f) }}</button>{% elif c[1][f] is not none %}{{ c[1][f]|show(f) }}{% elif c[0] is string %}<span class="small soft">Unknown</span>{% else %}{% for said, why in blanks([c[0]], f) %}<span class="small soft">{% if said %}<del>{{ said }}</del> Not used{% if why %}: {{ why[0]|lower ~ why[1:] }}{% endif %}{% else %}Empty in the file{% endif %}</span>{% endfor %}{% endif %}</td>{% endfor %}
+{% if review.kind in ("conflict","near") %}<td class="final" data-label="Will be saved">{{ editor(f, suggestion, form) }}</td>{% endif %}</tr>{% endfor %}
+{% if review.kind in ("conflict", "near", "price") %}<tr><th scope="row">Left over<br><span class="small soft">After-repair value, minus price and repairs</span></th>{% for c in columns %}{% set left = c[1]|spread %}<td data-label="{{ c[0] if c[0] is string else c[1].source ~ ', row ' ~ c[0].row_number }}">{{ "—" if left is none else left|money }}</td>{% endfor %}{% if review.kind != "price" %}<td class="final"></td>{% endif %}</tr>{% endif %}</table></div>
 {% if review.kind == "conflict" %}<input type="hidden" name="has_use" value="1">{% endif %}
-<div class="card actions" style="margin-top:18px"><label for="actor">Your name</label><input id="actor" name="actor" maxlength="80" value="{{ form.get('actor','') }}" placeholder="For the history">
-{% set ok, no = {"conflict":("Save final values","Use none of these records"),"near":("Same house, merge them","Two houses, keep both"),"price":("Confirm price","Remove this house"),"zip":("Save this ZIP","Remove this house"),"gap":("Save","Remove this house")}[review.kind] %}
-<button name="decision" value="approve">{{ ok }}</button><button name="decision" value="reject" class="{{ 'plain' if review.kind == 'near' else 'danger' }}">{{ no }}</button></div>
-{% if review.kind == "gap" %}<p class="soft small" style="margin-top:8px">Anything you leave empty is saved as unknown and won't be asked again.</p>{% endif %}
+{% if review.kind in ("conflict", "near") %}{{ save() }}{% endif %}
 </form>{% endblock %}
-{% block script %}<script>document.querySelectorAll('[data-field]').forEach(b => b.onclick = () => { const i = document.querySelector(`#decide [name="${b.dataset.field}"]`); i.value = b.dataset.value; i.focus() })</script>{% endblock %}
+{% block script %}<script>document.querySelectorAll('[data-field]').forEach(b => b.onclick = () => { const i = document.querySelector(`#decide [name="${b.dataset.field}"]`); i.value = b.dataset.value; i.focus() })
+const advice = document.getElementById('zip-advice');
+if (advice) {
+  const box = document.querySelector('#decide [name=zip]');
+  const say = (title, text) => { advice.querySelector('strong').textContent = title; advice.querySelector('.small').textContent = text };
+  fetch(advice.dataset.url, {method: 'POST'}).then(r => r.ok ? r.json() : Promise.reject()).then(found => {
+    if (!found.zip) return say(found.message, '');
+    if (found.zip === box.value) return say(`The address lookup agrees with ${found.zip}`, `Matched ${found.matched}.`);
+    if (!box.value) {
+      box.value = found.zip;
+      return say(`Suggested ZIP: ${found.zip}`, `Filled in below. The US Census lookup matched ${found.matched}. Check that it's the same address, then save.`);
+    }
+    say(`Suggested ZIP: ${found.zip}`, `The US Census lookup matched ${found.matched}. `);
+    const use = Object.assign(document.createElement('button'), {type: 'button', className: 'plain', textContent: `Use ${found.zip}`});
+    use.onclick = () => { box.value = found.zip; box.focus() };
+    advice.append(use);
+  }).catch(() => say("The address lookup isn't answering right now.", 'You can type the ZIP yourself.'));
+}
+</script>{% endblock %}

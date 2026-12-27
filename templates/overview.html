@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block main %}
+{% extends "base.html" %}{% from "_house.html" import house as draw %}{% block main %}
 <h1>One trusted record per house</h1>
 <p class="soft">Import a listing file. CleanDeed fixes what is certain, asks you about what isn't, and keeps a history of both.</p>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
@@ -14,19 +14,26 @@
   </div>
 </section>
 {% if imports %}
+<section class="street" aria-label="Your houses"><ul>{% for h, url in street %}{% set state = "waiting" if h.held else "ready" %}<li><a href="{{ url }}" aria-label="{{ h.data.address }}, {{ h.data.city }}: {{ 'waiting for your answer' if h.held else 'ready' }}" data-tell="{{ h.data.address }}, {{ h.data.city }}. {{ 'Waiting for your answer' if h.held else 'Ready, ' ~ h.data.list_price|money }}">{{ draw(h.data, state) }}</a></li>{% endfor %}</ul>
+<p class="small" id="tell">{% if houses > street|length %}Some of your {{ houses }} houses.{% else %}Your houses.{% endif %} Lights on means ready. Lights off means it is held back until you answer. Pick one to open it.</p></section>
 <div class="figures">
   <a href="/houses"><b>{{ houses }}</b><span>houses</span></a>
-  <a href="/export.csv"><b>{{ ready }}</b><span>ready to export (download)</span></a>
+  <a href="/houses"><b>{{ ready }}</b><span>ready to export</span></a>
   <a href="/reviews"><b>{{ held }}</b><span>held back until decided</span></a>
-  <a href="/reviews" class="{{ 'ask' if waiting }}"><b>{{ waiting }}</b><span>decisions waiting</span></a>
+  <a href="/reviews" class="{{ 'ask' if waiting }}"><b>{{ waiting }}</b><span>questions for you</span></a>
 </div>
+<div class="actions">{% if waiting %}<a class="button" href="/reviews">Start answering</a>{% endif %}<a class="button plain" href="/export.csv">Download clean data</a></div>
 <h2>Which source needs a call?</h2>{% include "_sources.html" %}
-{% if price_changes %}<h2>Recent price changes</h2><p class="soft">Too small to ask about, so they were accepted. Nothing changes without showing up here.</p>
+{% if price_changes %}<h2 id="prices">Recent price changes</h2><p class="soft">Too small to ask about, so they were accepted. Nothing changes without showing up here.</p>
 <div class="scroll"><table class="stack"><thead><tr><th>House</th><th class="num">Old price</th><th class="num">New price</th><th class="num">Change</th></tr></thead>
-{% for p in price_changes %}<tr><th scope="row"><a href="/houses/{{ p.house }}">{{ p.address }}</a></th><td class="num" data-label="Old price">{{ p.old|money }}</td><td class="num" data-label="New price">{{ p.new|money }}</td><td class="num" data-label="Change">{{ "%+.1f"|format(p.change * 100) }}%</td></tr>{% endfor %}</table></div>{% endif %}
+{% for p in (price_changes if all_prices else price_changes[:5]) %}<tr><th scope="row"><a href="/houses/{{ p.house }}">{{ p.address }}</a></th><td class="num" data-label="Old price">{{ p.old|money }}</td><td class="num" data-label="New price">{{ p.new|money }}</td><td class="num" data-label="Change">{{ "%+.1f"|format(p.change * 100) }}%</td></tr>{% endfor %}</table></div>{% if not all_prices and price_changes|length > 5 %}<p><a href="/?prices=all#prices">Show all price changes</a></p>{% endif %}{% endif %}
 <h2>Imports</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>File</th><th>When</th><th class="num">Rows</th><th class="num">Usable on arrival</th><th>Status</th></tr></thead>
 {% for i in imports %}<tr><th scope="row"><a href="/imports/{{ i.id }}">{{ i.filename }}</a></th><td data-label="When"><time datetime="{{ i.created_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ i.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</time></td><td class="num" data-label="Rows">{{ i.rows }}</td><td class="num" data-label="Usable on arrival">{{ i.score|round|int }}%</td>
 <td data-label="Status"><span class="tag {{ 'ask' if i.status == 'held' else 'ok' if i.status == 'done' }}">{{ {'done':'Imported','held':'Held','discarded':'Discarded'}[i.status] }}</span></td></tr>{% endfor %}</table></div>
 <form action="/reset" method="post" style="margin-top:36px" data-confirm="Delete every import, house, decision and history entry in this demo?"><button class="danger">Clear demo data</button></form>
 {% endif %}{% endblock %}
+{% block script %}<script>
+const tell = document.getElementById('tell');
+if (tell) { const usual = tell.textContent; document.querySelectorAll('[data-tell]').forEach(a => { a.onmouseenter = a.onfocus = () => tell.textContent = a.dataset.tell; a.onmouseleave = a.onblur = () => tell.textContent = usual }) }
+</script>{% endblock %}

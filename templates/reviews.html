@@ -1,13 +1,15 @@
-{% extends "base.html" %}{% block title %}Review · CleanDeed{% endblock %}{% block main %}
-<h1>{% if waiting %}{{ waiting }} decision{{ '' if waiting == 1 else 's' }} for a person{% else %}Nothing waiting{% endif %}</h1>
-<p class="soft">Most urgent first. A house we already trust keeps its old values while you decide. A new house without a trusted price or address waits. Missing details and doubtful ZIPs never hold anything back.</p>
-<nav class="tabs" aria-label="Filter"><a href="/reviews" {% if not kind %}aria-current="page"{% endif %}>All {{ counts.values()|sum }}</a>
-{% for k, n in counts.items() if n or k == kind %}<a href="/reviews?kind={{ k }}" {% if kind == k %}aria-current="page"{% endif %}>{{ KINDS[k] }} {{ n }}</a>{% endfor %}</nav>
-{% if reviews %}<ul class="list">{% for r in reviews %}{% set d = names[r.house] %}<li><a class="row" href="/reviews/{{ r.id }}">
-<span><span class="tag {{ 'ask' if r.kind != 'gap' }}">{{ KINDS[r.kind] }}</span></span><span class="why"><strong>{{ d.address }}, {{ d.city }}</strong><br><span class="soft">{{ r.reasons|map(attribute="text")|join("; ") }}</span></span></a></li>{% endfor %}</ul>
-{% elif not waiting %}<p class="card">Every record is settled. <a href="/export.csv">Download the clean data</a> or <a href="/">import another file</a>.</p>{% endif %}
-{% if counts.gap and kind in ("", "gap") %}<form action="/reviews/accept-gaps" method="post" class="card actions" style="margin-top:18px" data-confirm="Accept all {{ counts.gap }} houses with missing details as they are? The blanks stay blank and won't be asked about again.">
+{% extends "base.html" %}{% from "_house.html" import robot %}{% block title %}Review · CleanDeed{% endblock %}{% block main %}
+<h1>{% if waiting %}{{ waiting }} question{{ '' if waiting == 1 else 's' }} for you{% else %}Nothing waiting{% endif %}</h1>
+{% if batch %}<p>Showing only the {{ counts.values()|sum }} from <strong>{{ batch.filename }}</strong>. <a href="/reviews">Show all {{ waiting }}</a></p>{% endif %}
+<p class="soft">{{ QUESTIONS[kind] if kind in QUESTIONS else "The app fixed what it was sure about. These are the ones it wasn't sure about. Open one to answer it. The most important are first." }}</p>
+<nav class="tabs" aria-label="Filter">{% set of = "file=" ~ batch.id if batch else "" %}<a href="/reviews?{{ of }}" {% if not kind %}aria-current="page"{% endif %}>All {{ counts.values()|sum }}</a>
+{% for k, n in counts.items() if n or k == kind %}<a href="/reviews?kind={{ k }}&amp;{{ of }}" {% if kind == k %}aria-current="page"{% endif %}>{{ KINDS[k] }} {{ n }}</a>{% endfor %}</nav>
+{% if counts.gap and kind == "gap" and not batch %}<form action="/reviews/accept-gaps" method="post" class="card actions" style="margin:0 0 18px" data-confirm="Accept all {{ counts.gap }} houses with missing details as they are? The blanks stay blank and won't be asked about again.">
 <label for="actor">Your name</label><input id="actor" name="actor" maxlength="80" placeholder="For the history"><button class="plain">Accept all missing details as unknown</button></form>{% endif %}
-{% if ai_record[1] %}<p class="soft small" style="margin-top:14px">People agreed with {{ ai_record[0] }} of {{ ai_record[1] }} AI suggestions.</p>{% endif %}
+{% if reviews %}<ul class="list">{% for r in reviews %}{% set d = names[r.house] %}<li><a class="row" href="/reviews/{{ r.id }}{% if kind or batch %}?{% if kind %}kind={{ kind }}{% endif %}{% if batch %}&amp;file={{ batch.id }}{% endif %}{% endif %}">
+<span><span class="tag {{ 'ask' if r.kind != 'gap' }}">{{ KINDS[r.kind] }}</span></span><span class="why"><strong>{{ d.address }}, {{ d.city }}</strong><br><span class="soft">{% if r.kind == "gap" %}Missing: {% for x in r.reasons %}{{ LABELS[x.field]|lower if x.field != "zip" else "ZIP" }}{{ ", " if not loop.last }}{% endfor %}{% else %}{{ r.reasons|map(attribute="text")|join("; ") }}{% endif %}</span></span></a></li>{% endfor %}</ul>
+{% elif not waiting %}<p class="card">Every record is settled. <a href="/export.csv">Download the clean data</a> or <a href="/">import another file</a>.</p>{% endif %}
+
+{% if ai_record[1] %}<p class="soft small with-house" style="margin-top:14px">{{ robot(28) }}People agreed with {{ ai_record[0] }} of {{ ai_record[1] }} AI suggestions.</p>{% endif %}
 {% if done %}<h2>Recently decided</h2><ul class="list">{% for r in done %}<li><a class="row" href="/houses/{{ r.house }}"><span><span class="tag {{ 'bad' if r.status == 'rejected' else 'ok' }}">{{ r.status|capitalize }}</span></span><span class="why">{{ r.reasons|map(attribute="text")|join("; ") }}<br><span class="soft small">{{ r.decided_by }}, <time datetime="{{ r.decided_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ r.decided_at.strftime('%Y-%m-%d %H:%M') }} UTC</time></span></span></a></li>{% endfor %}</ul>{% endif %}
 {% endblock %}
