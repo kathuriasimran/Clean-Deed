@@ -722,6 +722,24 @@ def suggestion_for(db: Session, review: Review) -> Suggestion | None:
                      .order_by(Suggestion.created_at.desc()).limit(1))
 
 
+def advice_for(db: Session, reviews: list[Review]) -> tuple[dict[str, Suggestion], list[str]]:
+    """For a page of questions: the suggestions we have, and the questions the AI could still look at."""
+    if not outside.ai_enabled():
+        return {}, []
+    asked = set(db.scalars(select(Suggestion.review_id).where(Suggestion.review_id.in_([r.id for r in reviews]))))
+    priced = {h.id for h in db.scalars(select(House).where(House.id.in_([r.house for r in reviews if r.kind == "price"])))
+              if h.data.get("list_price") is not None}
+    saved, open_ = {}, []
+    for r in reviews:
+        if r.kind in ("conflict", "near") or (r.kind == "price" and r.house in priced):
+            found = suggestion_for(db, r) if r.id in asked else None
+            if found:
+                saved[r.id] = found
+            else:
+                open_.append(r.id)
+    return saved, open_
+
+
 def suggest(db: Session, review_id: str) -> Suggestion:
     """Ask the AI once per question. It never changes a record."""
     review = db.get(Review, review_id)
@@ -741,6 +759,10 @@ def suggest(db: Session, review_id: str) -> Suggestion:
     log(db, "suggest", f"AI suggested: {saved.label}. {reason}", "AI", review.house)
     db.commit()
     return saved
+
+
+def in_short(saved: Suggestion) -> str:
+    return "AI isn't sure about this one" if saved.option == "not_sure" else f"AI suggests: {saved.label}"
 
 
 def _record_verdict(db, review, context, decision, actor, edits):
@@ -768,15 +790,14 @@ def ai_record(db: Session) -> tuple[int, int]:
 
 
 # ------------------------------------------------------------------------------ reporting
-def questions_from(db: Session, batch: Import) -> list[Review]:
-    """The open questions this file raised, so its report isn't mixed up with older ones."""
+def raised_by(db: Session, batch: Import):
+    """A filter for the questions this file raised, so its report isn't mixed up with older ones."""
     released = db.scalar(select(Audit.at).where(Audit.import_id == batch.id, Audit.action == "release"))
     start = released or batch.created_at
     end = db.scalar(select(func.min(Import.created_at)).where(Import.created_at > start))
     raised = [Review.created_at >= start] + ([Review.created_at < end] if end else [])
     joined = select(Record.house).where(Record.import_id == batch.id, Record.status == "review")  # added to an older question
-    return list(db.scalars(select(Review).where(Review.status == "open", or_(
-        and_(*raised), and_(Review.kind == "conflict", Review.house.in_(joined))))))
+    return or_(and_(*raised), and_(Review.kind == "conflict", Review.house.in_(joined)))
 
 
 def blanks(records: list[Record], field: str) -> list[tuple[str, str]]:
@@ -827,7 +848,7 @@ def import_report(db: Session, batch: Import) -> dict:
         "touched": sum(any(i["severity"] == "fixed" for i in r.issues) for r in records),
         "fixes": sum(i["severity"] == "fixed" for r in records for i in r.issues),
         "flags": sum(i["severity"] == "flag" for r in records for i in r.issues),
-        "questions": Counter(v.kind for v in questions_from(db, batch)),
+        "questions": Counter(db.scalars(select(Review.kind).where(Review.status == "open", raised_by(db, batch)))),
         "copied_specs": sum(len(v) for v in twins.values() if len(v) > 1),
     }
 
