@@ -250,8 +250,7 @@ def review_one(request: Request, review_id: str, db: Session = Depends(get_db)):
 @app.post("/reviews/{review_id}")
 def review_decide(request: Request, review_id: str, form=Depends(form_data), db: Session = Depends(get_db)):
     try:
-        done = service.decide(db, review_id, form.get("decision", ""), form.get("actor", ""), form,
-                              form.getlist("use") if "has_use" in form else None)
+        done = service.decide(db, review_id, form.get("decision", ""), form.get("actor", ""), form)
     except service.UserError as error:
         db.rollback()
         review = db.get(Review, review_id)

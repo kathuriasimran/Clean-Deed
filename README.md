@@ -76,7 +76,7 @@ uvicorn app:app --reload           # http://localhost:8000
 ## Tests
 
 ```bash
-pytest                             # 146 tests: cleaning, matching, workflow, web pages
+pytest                             # 149 tests: cleaning, matching, workflow, web pages
 python scripts/evaluate.py         # matching accuracy on generated files with known answers
 ```
 
