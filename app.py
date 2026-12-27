@@ -23,7 +23,7 @@ QUESTIONS = {  # one plain sentence per kind of question
     "near": "These two addresses look almost the same. Is it one house, or two?",
     "price": "We couldn't trust this house's price, so it isn't in your download yet. What is the right price?",
     "zip": "This ZIP code seems to belong to another city. Is it right?",
-    "gap": "We don't have every detail for this house. Fill in what you know.",
+    "gap": "Something is missing for this house. Type it if you know it.",
 }
 app = FastAPI(title="CleanDeed", docs_url=None, redoc_url=None)
 pages = Jinja2Templates(ROOT / "templates")
@@ -88,7 +88,7 @@ def missing(request, db):
 
 
 # ------------------------------------------------------------------ overview and imports
-def cities(db, limit=12):
+def cities(db, limit=16):
     """One building per city, most held-back houses first. Counted by the database, so it works for any number of houses."""
     city, state = House.data["city"].as_string(), House.data["state"].as_string()
     held = func.sum(case((House.held.is_(True), 1), else_=0))
@@ -259,7 +259,9 @@ def review_decide(request: Request, review_id: str, form=Depends(form_data), db:
             return review_page(request, db, review, str(error), form, 422)
         return go("/reviews", str(error))
     house, turned_down = db.get(House, done.house), done.status == "rejected"
-    if turned_down and done.kind in ("price", "zip", "gap"):
+    if form.get("decision") == "unknown":
+        said = f"Saved. {house.data['address']} stays in your data, with the blank left as unknown."
+    elif turned_down and done.kind in ("price", "zip", "gap"):
         said = f"{house.data['address']} was removed. To put it back, open Houses and choose Removed."
     elif turned_down:
         said = "Saved. They stay two houses." if done.kind == "near" else "Saved. None of those records will be used."
