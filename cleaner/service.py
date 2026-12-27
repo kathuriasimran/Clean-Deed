@@ -487,6 +487,9 @@ def decide(db: Session, review_id: str, decision: str, actor: str, form: dict | 
         raise UserError("This review doesn't exist.")
     if review.status != "open":
         raise UserError(f"This was already decided by {review.decided_by}.")
+    unknown = decision == "unknown" and review.kind == "gap"  # the person doesn't know: keep the house, stop asking
+    if unknown:
+        decision, form = "approve", {}
     if decision not in ("approve", "reject"):
         raise UserError("Choose approve or reject.")
     context = review_context(db, review)
@@ -495,6 +498,8 @@ def decide(db: Session, review_id: str, decision: str, actor: str, form: dict | 
         if form["address"] not in (context["house"].data["address"], context["other"].data["address"]):
             raise UserError("Pick one of the two addresses.")
         edits["address"] = form["address"]
+    if review.kind == "gap" and decision == "approve" and not unknown and not edits:
+        raise UserError("Type a value first. If you don't know it, choose I don't know.")
     actor = (actor or "").strip()[:80] or "Reviewer"
 
     _record_verdict(db, review, context, decision, actor, edits)
@@ -585,7 +590,7 @@ def _decide_house(db, review, context, decision, actor, edits, use):
     elif review.kind == "zip":
         edits.setdefault("zip", house.data["zip"])
         log(db, "approve", f"ZIP confirmed as {edits['zip']}", actor, house.id)
-    else:
+    elif not edits:  # "I don't know". After Save, a second blank is simply asked again
         still = [f for f in rules.GAP_FIELDS if house.data.get(f) is None and f not in edits]
         house.accepted_gaps = sorted({*house.accepted_gaps, *still})
         if still:
