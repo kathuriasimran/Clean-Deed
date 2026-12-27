@@ -164,7 +164,14 @@ def test_gap_is_exported_blank_and_can_be_accepted(db, load):
     load({"beds": "", "zip": "761"})
     assert exported(db)[0]["zip"] == ""
     service.decide(db, reviews(db, "gap")[0].id, "approve", "", {"beds": "3", "zip": ""})
-    assert exported(db)[0]["beds"] == "3" and not reviews(db)
+    assert exported(db)[0]["beds"] == "3"
+    [left] = reviews(db, "gap")  # Save keeps what was typed and still asks about the rest
+    assert [x["field"] for x in left.reasons] == ["zip"]
+    with pytest.raises(service.UserError, match="I don't know"):
+        service.decide(db, left.id, "approve", "", {"zip": ""})
+    db.rollback()
+    service.decide(db, left.id, "unknown", "")
+    assert not reviews(db) and exported(db)[0]["zip"] == ""
     load({"beds": "", "zip": "", "listed_date": "2026-12-01"})
     assert not reviews(db)
 
@@ -178,7 +185,7 @@ def test_removed_house_leaves_the_export(db, load):
 def test_a_decision_counts_once(db, load):
     load({"beds": ""})
     rid = reviews(db)[0].id
-    service.decide(db, rid, "approve", "Priya")
+    service.decide(db, rid, "unknown", "Priya")
     with pytest.raises(service.UserError, match="already decided by Priya"):
         service.decide(db, rid, "reject", "Daniel")
 

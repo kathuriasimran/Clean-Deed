@@ -30,7 +30,7 @@ def test_whole_flow_through_the_browser_routes(client):
         page = client.get(f"/reviews/{review.id}")
         assert page.status_code == 200
         if db.get(Review, review.id).status == "open":
-            form = {"decision": "approve", "actor": "Tester"} | ({"list_price": "150000"} if review.kind == "price" else {})
+            form = {"decision": "unknown" if review.kind == "gap" else "approve", "actor": "Tester"} | ({"list_price": "150000"} if review.kind == "price" else {})
             assert client.post(f"/reviews/{review.id}", data=form).status_code == 200
     assert "Nothing waiting" in client.get("/reviews").text
     assert len(client.get("/export.csv").text.splitlines()) == 1 + 128
@@ -74,7 +74,7 @@ def test_lists_and_city_view_work_at_any_size(client):
     rows = [{"address": f"{n} Oak St", "city": "Dallas" if n % 2 else "Austin", "zip": "", "year_built": str(1900 + n % 120), "lot_sqft": str(4000 + n * 60)} for n in range(1, 121)]
     upload(client, to_csv(*rows, {"address": "500 Elm St", "city": "Austin", "zip": "", "list_price": ""}))
     home = client.get("/").text
-    assert home.index("Austin, TX") < home.index("Dallas, TX") and "1 held back" in home and "61 houses" in home  # the city that needs help is first
+    assert home.index("Austin, TX") < home.index("Dallas, TX") and "1 held" in home and "61 houses" in home  # the city that needs help is first
     assert "500 Elm St" in client.get("/houses?q=austin+tx&held=1").text
     for path, link in (("/houses?q=oak", "/houses/"), ("/reviews?kind=gap", 'class="row" href="/reviews/')):
         found = [part.split('"')[0] for n in (1, 2, 3) for part in client.get(f"{path}&page={n}").text.split(link)[1:]]
