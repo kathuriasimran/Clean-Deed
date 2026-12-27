@@ -74,6 +74,7 @@ ZIP_AREA_MIN_HOUSES = 5
 
 # --- Outside help ------------------------------------------------------------------------
 AI_MODEL = "claude-haiku-5-5"  # set AI_MODEL in the environment to use another one
+GEMINI_MODEL = "gemini-3.5-flash-lite"  # used when the key is a Gemini key: free, with a higher daily limit than the larger Flash models
 AI_BATCH = 10  # how many questions one click on the review list may ask about
 AI_DAILY_LIMIT = 100           # the site has no login, so this caps what a stranger can spend
 
