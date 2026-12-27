@@ -1,6 +1,6 @@
 """The only two calls to other services: an AI second opinion and the US Census address lookup.
 
-Both are started by a person on a review page, never by an import, and only ever suggest.
+Both run from a review page, never during an import, and only ever suggest.
 If one is off or fails, the rest of the app carries on.
 """
 import json

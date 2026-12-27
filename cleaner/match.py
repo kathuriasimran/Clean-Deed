@@ -9,7 +9,7 @@ from .clean import has_street_type, split_key
 LABELS = {
     "address": "Address", "city": "City", "state": "State", "zip": "ZIP", "property_type": "Property type",
     "beds": "Beds", "baths": "Baths", "sqft": "Square feet", "year_built": "Year built", "lot_sqft": "Lot size",
-    "list_price": "List price", "arv_estimate": "ARV estimate", "repair_estimate": "Repair estimate",
+    "list_price": "List price", "arv_estimate": "After-repair value", "repair_estimate": "Repair estimate",
     "rent_estimate_monthly": "Monthly rent", "days_listed": "Days listed", "status": "Status", "source": "Source",
     "listed_date": "Listing date",
 }
@@ -44,7 +44,7 @@ def conflicts(a: dict, b: dict) -> list[dict]:
     if None not in spreads and changes_the_deal(*spreads):
         low, high = sorted(spreads)
         field = next(f for f in ("list_price", "repair_estimate", "arv_estimate") if a[f] != b[f])
-        found.append({"field": field, "text": f"The deal changes: {money(high)} or {money(low)} left after price and repairs"})
+        found.append({"field": field, "text": f"The money left over changes: {money(high)} or {money(low)} left after price and repairs"})
     return found
 
 
@@ -141,6 +141,8 @@ def survivorship(records: list[dict], overrides: dict | None = None) -> tuple[di
             newest = [r for r in having if r.get("listed_date") == winner.get("listed_date")]
             if winner.get("listed_date") and len(newest) == 1:
                 reason = f"{winner['source']} has the newest valid listing date ({winner['listed_date']})"
+            elif len({r["source"] for r in newest}) == 1:
+                reason = f"{winner['source']} sent more than one value for the same listing date, so its latest file counts"
             else:
                 reason = f"Dates tie or are missing, and {winner['source']} ranks highest for market facts"
         golden[name] = winner[name]

@@ -11,7 +11,7 @@ import io
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from . import outside, rules
@@ -135,9 +135,13 @@ def _process(db: Session, batch: Import, records: list[Record]):
         hid = house.id if house else house_id(key)
         trusted = [house.data] if house and house.status == "active" else []
         waiting = store.open.get(("conflict", hid))
-        reasons = group_conflicts(trusted + [r.data for r in incoming])
-        if trusted and not any(x["field"] == "list_price" for x in reasons):
-            reasons += _price_history_reasons(house, incoming)
+        incoming = _leave_out(db, store, hid, incoming, "rejected", batch.id)
+        reasons = _disagreements(house, trusted, incoming)
+        if reasons and not waiting:
+            incoming = _leave_out(db, store, hid, incoming, "used", batch.id)
+            reasons = _disagreements(house, trusted, incoming)
+        if not incoming:
+            continue
         if reasons or waiting:
             for r in incoming:
                 r.status = "review"
@@ -152,6 +156,40 @@ def _process(db: Session, batch: Import, records: list[Record]):
         touched.append(_build(db, store, key, incoming, batch.id))
     _find_near_duplicates(db, store, touched, batch.id)
     _refresh_held(db, store, touched)
+
+
+def _disagreements(house, trusted, incoming) -> list[dict]:
+    reasons = group_conflicts(trusted + [r.data for r in incoming]) if incoming else []
+    if trusted and not any(x["field"] == "list_price" for x in reasons):
+        reasons += _price_history_reasons(house, incoming)
+    return reasons
+
+
+def _says(record) -> str:
+    """What a record claims about the house. Incoming IDs and days listed change every week, so they are not news."""
+    facts = [f for f in rules.PHYSICAL_FIELDS + rules.MARKET_FIELDS if f != "days_listed"]
+    return repr([record.data.get(f) for f in [*facts, "source", "listed_date"]])
+
+
+def _leave_out(db, store, hid, incoming, status, import_id) -> list[Record]:
+    """Drop records that only repeat one we already settled, so nobody has to answer the same question twice."""
+    seen = {_says(r) for r in store.settled(hid, status)}
+    fresh = []
+    for r in incoming:
+        if _says(r) in seen:
+            r.status, r.house = status, hid
+            log(db, "repeat", "Same as an earlier record a person turned down, so nothing changed" if status == "rejected"
+                else "Same as an earlier record that was already settled, so nobody was asked again", house=hid, import_id=import_id, row=r.row_number)
+        else:
+            fresh.append(r)
+    return fresh
+
+
+def _newest_file_first(db, records, when=None) -> list[Record]:
+    """Survivorship keeps the first of equals. A price cut often keeps the old listing date, so the latest file goes first."""
+    when = when or dict(db.execute(select(Import.id, Import.created_at)).all())
+    order = {k: n for n, k in enumerate(sorted(when, key=when.get, reverse=True))}
+    return sorted(records, key=lambda r: (order[r.import_id], r.row_number))
 
 
 def _complete_street_types(db, store, groups, import_id):
@@ -226,22 +264,30 @@ class _Store:
         blocks = {_block(k) for k in keys}
         ids = {house_id(k) for k in keys}
         self.houses = {}
+        self.import_times = dict(db.execute(select(Import.id, Import.created_at)).all())
         self.zip_areas = None  # only loaded during an import
         for chunk in _chunks(blocks):
             for h in db.scalars(select(House).where(House.block.in_(chunk))):
                 self.houses[h.id] = h
         self.known = {h.id for h in self.houses.values() if h.status == "active"}  # trusted before this change
         ids |= set(self.houses)
-        self.used = defaultdict(list)
+        self.used, self.turned_down = defaultdict(list), defaultdict(list)
         self.open, self.near_seen = {}, set()
         for chunk in _chunks(ids):
             for r in db.scalars(select(Record).where(Record.house.in_(chunk), Record.status == "used")):
                 self.used[r.house].append(r)
+            for r in db.scalars(select(Record).join(Import, Import.id == Record.import_id).where(
+                    Record.house.in_(chunk), Record.status == "rejected", Import.status != "discarded")):
+                self.turned_down[r.house].append(r)
             for v in db.scalars(select(Review).where(or_(Review.house.in_(chunk), Review.other_house.in_(chunk)))):
                 if v.status == "open":
                     self.open[(v.kind, v.house)] = v
                 if v.kind == "near":
                     self.near_seen.add(frozenset((v.house, v.other_house)))
+
+    def settled(self, hid, status):
+        same = {hid} | {h.id for h in self.houses.values() if h.merged_into == hid}
+        return [r for i in same for r in (self.used if status == "used" else self.turned_down)[i]]
 
     def follow(self, key):
         house = self.houses.get(house_id(key))
@@ -271,7 +317,7 @@ def _build(db, store, key, incoming, import_id=None, actor=SYSTEM, overrides=Non
         r.status, r.house = "used", hid
         if r not in store.used[hid]:
             store.used[hid].append(r)
-    records = store.used[hid]
+    records = _newest_file_first(db, store.used[hid], store.import_times)
     chosen = overrides or {}
     overrides = {**(house.overrides if house and house.status == "active" else {}), **(overrides or {})}
     golden, why = survivorship([r.data for r in records], overrides)
@@ -281,7 +327,7 @@ def _build(db, store, key, incoming, import_id=None, actor=SYSTEM, overrides=Non
     before = house.data if house and house.status == "active" else {}
     base = before.get("price_base") or before.get("list_price")
     golden["price_base"] = golden["list_price"] if price_settled or not base else base
-    why.pop("address", None)
+    why["address"] = "Fuller or corrected address, confirmed by a person"
     if house is None or house.status != "active":
         if house is None:
             house = House(id=hid, key=key, block=_block(key), data=golden, overrides=overrides, accepted_gaps=[], status="active")
@@ -294,6 +340,8 @@ def _build(db, store, key, incoming, import_id=None, actor=SYSTEM, overrides=Non
             f"Combined rows {rows}: same address, no conflicts" if len(records) > 1 and actor == SYSTEM else f"Built from row{'s' if len(records) > 1 else ''} {rows}",
             actor, hid, import_id, new=golden["address"])
         for name, reason in why.items():
+            if name == "address":
+                continue
             others = sorted({str(r.data[name]) for r in records if r.data.get(name) is not None and r.data[name] != golden[name]})
             log(db, "choose", reason, actor if name in overrides else SYSTEM, hid, import_id, field=name, old=" / ".join(others) or None, new=golden[name])
     else:
@@ -325,7 +373,7 @@ def _check_gaps(db, store, house, import_id):
     wanted = {
         "price": [{"field": "list_price", "text": doubt}] if doubt else [],
         "zip": [{"field": "zip", "text": odd_zip}] if odd_zip else [],
-        "gap": [{"field": f, "text": f"{LABELS[f]}: no record has a usable value"} for f in gaps],
+        "gap": [{"field": f, "text": f"{LABELS[f]} is missing"} for f in gaps],
     }
     for kind, reasons in wanted.items():
         review = store.open.get((kind, house.id))
@@ -384,19 +432,20 @@ def review_context(db: Session, review: Review) -> dict:
     house, other = db.get(House, review.house), db.get(House, review.other_house) if review.other_house else None
     records = list(db.scalars(select(Record).where(Record.house == review.house, Record.status == "review")
                               .order_by(Record.row_number))) if review.kind == "conflict" else []
-    used = _used(db, review.house)
+    used, fuller = _used(db, review.house), None
     if review.kind == "near":
+        fuller = next((a.data["address"] for a, b in ((house, other), (other, house)) if fuller_address(a.key, b.key)), None)
         columns = [("Record A", house.data), ("Record B", other.data)]
-        suggestion, _ = survivorship([r.data for r in used + _used(db, other.id)], {**other.overrides, **house.overrides})
+        suggestion, _ = survivorship([r.data for r in _newest_file_first(db, used + _used(db, other.id))], {**other.overrides, **house.overrides})
     elif review.kind == "conflict":
         live = house if house and house.status == "active" else None
-        columns = [("Trusted now", live.data)] if live else []
+        columns = [("What we have now", live.data)] if live else []
         columns += [(r, r.data) for r in records]
-        suggestion, _ = survivorship([r.data for r in (used if live else []) + records], live.overrides if live else {})
+        suggestion, _ = survivorship([r.data for r in _newest_file_first(db, (used if live else []) + records)], live.overrides if live else {})
     else:
         columns = [(r, r.data) for r in used]
         suggestion = house.data
-    return {"house": house, "other": other, "records": records, "columns": columns, "suggestion": suggestion}
+    return {"house": house, "other": other, "records": records, "columns": columns, "suggestion": suggestion, "fuller": fuller, "used": used}
 
 
 def _used(db, hid):
@@ -442,6 +491,10 @@ def decide(db: Session, review_id: str, decision: str, actor: str, form: dict | 
         raise UserError("Choose approve or reject.")
     context = review_context(db, review)
     edits = read_edits(form or {}, context["suggestion"]) if decision == "approve" else {}
+    if review.kind == "near" and decision == "approve" and (form or {}).get("address"):
+        if form["address"] not in (context["house"].data["address"], context["other"].data["address"]):
+            raise UserError("Pick one of the two addresses.")
+        edits["address"] = form["address"]
     actor = (actor or "").strip()[:80] or "Reviewer"
 
     _record_verdict(db, review, context, decision, actor, edits)
@@ -501,7 +554,7 @@ def _decide_near(db, review, context, decision, actor, edits, use):
             else:
                 v.status, v.decided_at, v.decided_by = "resolved", now(), actor
         if fuller_address(fold.key, keep.key) and "address" not in keep.overrides:
-            edits["address"] = fold.data["address"]
+            edits.setdefault("address", fold.data["address"])
             for v in db.scalars(select(Review).where(Review.status == "open", Review.kind == "near", or_(Review.house == keep.id, Review.other_house == keep.id))):
                 v.status, v.decided_at, v.decided_by = "resolved", now(), actor  # those asked about the incomplete address
         _build(db, store, keep.key, moved, actor=actor, overrides={**fold.overrides, **keep.overrides, **edits})
@@ -513,6 +566,7 @@ def _decide_house(db, review, context, decision, actor, edits, use):
     store = _Store(db, [house.key])
     if decision == "reject":
         house.status, house.held = "rejected", False
+        house.data = {**house.data, "removed_records": [r.id for r in store.used[house.id]]}  # so it can be put back
         for r in store.used[house.id]:
             r.status = "rejected"
         for v in db.scalars(select(Review).where(Review.status == "open", or_(Review.house == house.id, Review.other_house == house.id))):
@@ -538,6 +592,37 @@ def _decide_house(db, review, context, decision, actor, edits, use):
             log(db, "approve", "Accepted as unknown: " + ", ".join(LABELS[f] for f in still), actor, house.id)
     _build(db, store, house.key, [], actor=actor, overrides=edits, price_settled="list_price" in edits)
     _refresh_held(db, store, [house])
+
+
+def restore_house(db: Session, house_id_: str, actor: str):
+    """Put a removed house back with the records it had. Anything that was in doubt is asked again."""
+    lock(db)
+    house = db.get(House, house_id_, with_for_update=True, populate_existing=True)
+    if not house or house.status != "rejected":
+        raise UserError("This house isn't removed, so there is nothing to put back.")
+    actor = (actor or "").strip()[:80] or "Reviewer"
+    mine = list(db.scalars(select(Record).where(Record.house == house.id, Record.status == "rejected")))
+    if "removed_records" in house.data:
+        mine = [r for r in mine if r.id in house.data["removed_records"]]
+    else:  # removed before the app kept that list: leave out rows that were turned down one by one
+        single = set(db.execute(select(Audit.import_id, Audit.row_number).where(Audit.house == house.id, Audit.action == "reject", Audit.row_number.is_not(None))).all())
+        mine = [r for r in mine if (r.import_id, r.row_number) not in single]
+    for r in mine:
+        r.status = "used"
+    db.flush()
+    log(db, "restore", "House put back into the clean data", actor, house.id)
+    store = _Store(db, [house.key])
+    store.zip_areas = _zip_areas(db, {})
+    _build(db, store, house.key, [], actor=actor, overrides=dict(house.overrides))
+    db.flush()
+    active = {h.id for h in store.houses.values() if h.status == "active"}
+    for v in db.scalars(select(Review).where(Review.kind == "near", Review.status == "resolved", or_(Review.house == house.id, Review.other_house == house.id))):
+        if {v.house, v.other_house} <= active:  # the question was closed only because the house was removed
+            v.status, v.decided_at, v.decided_by = "open", None, None
+    db.flush()
+    _refresh_held(db, store, [h for h in store.houses.values() if h.status == "active"])
+    db.commit()
+    return house
 
 
 def accept_all_gaps(db: Session, actor: str) -> int:
@@ -683,6 +768,28 @@ def ai_record(db: Session) -> tuple[int, int]:
 
 
 # ------------------------------------------------------------------------------ reporting
+def questions_from(db: Session, batch: Import) -> list[Review]:
+    """The open questions this file raised, so its report isn't mixed up with older ones."""
+    released = db.scalar(select(Audit.at).where(Audit.import_id == batch.id, Audit.action == "release"))
+    start = released or batch.created_at
+    end = db.scalar(select(func.min(Import.created_at)).where(Import.created_at > start))
+    raised = [Review.created_at >= start] + ([Review.created_at < end] if end else [])
+    joined = select(Record.house).where(Record.import_id == batch.id, Record.status == "review")  # added to an older question
+    return list(db.scalars(select(Review).where(Review.status == "open", or_(
+        and_(*raised), and_(Review.kind == "conflict", Review.house.in_(joined))))))
+
+
+def blanks(records: list[Record], field: str) -> list[tuple[str, str]]:
+    """Why each record has nothing usable in this field: (what the file said, why we left it out)."""
+    found = []
+    for r in records:
+        if r.data.get(field) is None:
+            said = str(r.raw.get(field) or "").strip()
+            note = next((i["message"] for i in r.issues if i["field"] == field and i["severity"] != "fixed"), "")
+            found.append((said, note if said else ""))
+    return list(dict.fromkeys(found))
+
+
 def import_report(db: Session, batch: Import) -> dict:
     records = list(db.scalars(select(Record).where(Record.import_id == batch.id).order_by(Record.row_number)))
     ids = {r.house for r in records if r.house}
@@ -720,6 +827,7 @@ def import_report(db: Session, batch: Import) -> dict:
         "touched": sum(any(i["severity"] == "fixed" for i in r.issues) for r in records),
         "fixes": sum(i["severity"] == "fixed" for r in records for i in r.issues),
         "flags": sum(i["severity"] == "flag" for r in records for i in r.issues),
+        "questions": Counter(v.kind for v in questions_from(db, batch)),
         "copied_specs": sum(len(v) for v in twins.values() if len(v) > 1),
     }
 
