@@ -53,3 +53,18 @@ def test_uploaded_text_cannot_inject_html(client):
 def test_forms_from_other_sites_are_refused(client):
     assert client.post("/reset", headers={"origin": "https://evil.example"}).status_code == 403
     assert client.post("/reset", headers={"origin": "http://testserver"}).status_code == 200
+
+
+def test_saving_opens_the_next_question_in_the_same_list(client):
+    client.post("/samples/1")
+    home = client.post("/samples/2").text
+    file = home.split("/reviews?file=")[1].split('"')[0]
+    page, seen = client.get(f"/reviews?kind=near&file={file}").text, []
+    url = page.split('class="row" href="')[1].split('"')[0].replace("&amp;", "&")
+    for number in range(2):
+        page = client.get(url).text
+        assert f"Question 1 of {2 - number}" in page
+        seen.append(url)
+        answer = client.post(url, data={"decision": "reject", "actor": "S"})
+        url = str(answer.url.copy_remove_param("message"))
+    assert len(set(seen)) == 2 and "last question in this list" in answer.text

@@ -5,7 +5,7 @@ from sqlalchemy import select
 from test_workflow import exported, houses, reviews
 
 from cleaner import outside, rules, service
-from cleaner.models import Audit, Review, Suggestion
+from cleaner.models import Audit, House, Review, Suggestion
 
 NO_TYPE = {"address": "1525 Hickory"}
 
@@ -250,11 +250,20 @@ def test_new_pages(db, load, ai, monkeypatch):
         client.post("/imports", files={"file": ("z.csv", to_csv({"address": "7 Elm St", "zip": ""}), "text/csv")})
         gap = reviews(db, "gap")[0]
         census(monkeypatch, "76114")
-        page = client.post(f"/reviews/{gap.id}/zip").text
-        assert "Suggested ZIP: 76114" in page and 'value="76114"' in page
-        assert f'action="/reviews/{gap.id}" id="decide"' in page  # saving must work from the lookup page too
+        page = client.get(f"/reviews/{gap.id}").text
+        assert f'data-url="/reviews/{gap.id}/zip"' in page and f'action="/reviews/{gap.id}" id="decide"' in page
+        assert client.post(f"/reviews/{gap.id}/zip").json()["zip"] == "76114"
         census(monkeypatch)
-        assert "No match found" in client.post(f"/reviews/{gap.id}/zip").text
+        assert "No ZIP suggestion" in client.post(f"/reviews/{gap.id}/zip").json()["message"]
+        assert "zip" not in client.post("/reviews/nope/zip").json()
+        odd = client.post("/imports", files={"file": ("size.csv", to_csv({"address": "8 Oak St", "sqft": "45000", "baths": ""}), "text/csv")}).text
+        assert "What this file needs from you" in odd and "question for you from this file" in odd
+        mine = client.get("/reviews?file=" + odd.split("/reviews?file=")[1].split('"')[0]).text
+        assert "8 Oak St" in mine and "7 Elm St" not in mine and "Missing: baths, square feet" in mine
+        page = client.get("/reviews/" + mine.split('class="row" href="/reviews/')[1].split('"')[0]).text
+        assert "The file left this empty." in page and "We didn&#39;t use it: 45,000 square feet does not fit" in page.replace("didn't", "didn&#39;t")
+        tab = client.get("/reviews?kind=gap").text
+        assert tab.index("Accept all missing") < tab.index('class="list"') and "Accept all missing" not in client.get("/reviews").text
         assert "missing details accepted" in client.post("/reviews/accept-gaps", data={"actor": "S"}).text
         hid = houses(db)[0].id
         assert client.get(f"/houses/{hid}/edit").status_code == 200
@@ -263,3 +272,85 @@ def test_new_pages(db, load, ai, monkeypatch):
         assert client.get("/houses/nope/edit").status_code == 404
     finally:
         web.app.dependency_overrides.clear()
+
+
+# --- the same records again, week after week
+def test_price_cut_with_the_old_listing_date_counts(db, load):
+    load({})
+    load({"list_price": "150000", "status": "Sold", "days_listed": "35"}, name="b.csv")
+    [row] = exported(db)
+    assert (row["list_price"], row["status"]) == ("150000", "Sold")
+
+
+@pytest.mark.parametrize("decision, price", [("approve", "156000"), ("reject", "156000"), ("approve", "250000")])
+def test_an_answered_question_is_not_asked_again(db, load, decision, price):
+    load({})
+    other = {"list_price": "250000", "listed_date": "2026-07-01"}
+    load(other, name="b.csv")
+    service.decide(db, reviews(db, "conflict")[0].id, decision, "Simran", {"list_price": price})
+    for week in ("40", "47"):  # only days listed moves on
+        load({"days_listed": week}, {**other, "days_listed": week}, name=f"{week}.csv")
+        assert not reviews(db) and exported(db)[0]["list_price"] == price
+    load({**other, "list_price": "300000"}, name="new.csv")  # real news still gets a question
+    assert len(reviews(db, "conflict")) == 1
+
+
+def test_a_removed_house_stays_away_until_there_is_news(db, load):
+    rest = [{"address": f"{n} Elm St", "year_built": str(1950 + n)} for n in range(1, 5)]  # too many bad rows would hold the file
+    load({"list_price": ""}, *rest)
+    service.decide(db, reviews(db, "price")[0].id, "reject", "Simran")
+    load({"list_price": "", "days_listed": "40"}, *rest, name="b.csv")
+    assert len(exported(db)) == 4 and not reviews(db)
+    load({"list_price": "156000"}, name="c.csv")
+    assert any(r["address"] == "1525 Hickory Ln" for r in exported(db))
+
+
+@pytest.mark.parametrize("right", ["1525 Walnut Dr", "1525 Wallnut Dr"])
+def test_the_person_picks_the_spelling(db, load, right):
+    load({"address": "1525 Walnut Dr"}, {"address": "1525 Wallnut Dr"})
+    review = reviews(db, "near")[0]
+    with pytest.raises(service.UserError, match="one of the two"):
+        service.decide(db, review.id, "approve", "Simran", {"address": "9 Other St"})
+    db.rollback()
+    service.decide(db, review.id, "approve", "Simran", {"address": right})
+    load({"address": "1525 Wallnut Dr", "days_listed": "40"}, name="b.csv")
+    assert [r["address"] for r in exported(db)] == [right] and not reviews(db)
+
+
+@pytest.mark.parametrize("old_removal", [False, True])
+def test_a_removed_house_can_be_put_back(db, load, old_removal):
+    load({"sqft": "", "beds": ""}, {"address": "1 Elm St"})
+    before = {r["address"]: r for r in exported(db)}
+    review = reviews(db, "gap")[0]
+    hid = review.house
+    service.decide(db, review.id, "reject", "Simran")
+    assert len(exported(db)) == 1
+    house = db.get(House, hid)
+    if old_removal:  # removed by the version before this one
+        house.data = {k: v for k, v in house.data.items() if k != "removed_records"}
+        db.commit()
+    service.restore_house(db, hid, "Simran")
+    assert {r["address"]: r for r in exported(db)} == before
+    assert len(reviews(db, "gap")) == 1  # still unknown, so it is asked again
+    assert any(a.action == "restore" and a.actor == "Simran" for a in service.history(db, house))
+    with pytest.raises(service.UserError, match="nothing to put back"):
+        service.restore_house(db, hid, "Simran")
+
+
+def test_putting_back_reopens_what_was_in_doubt(db, load):
+    load({"address": "1525 Walnut Dr", "sqft": "", "beds": ""}, {"address": "1525 Wallnut Dr", "sqft": "", "beds": ""})
+    near = reviews(db, "near")[0]
+    ready = [r["address"] for r in exported(db)]
+    gap = next(r for r in reviews(db, "gap") if r.house == near.other_house)
+    service.decide(db, gap.id, "reject", "Simran")
+    assert not reviews(db, "near")
+    service.restore_house(db, gap.house, "Simran")
+    assert len(reviews(db, "near")) == 1 and [r["address"] for r in exported(db)] == ready
+
+
+def test_a_house_without_a_price_comes_back_held(db, load):
+    rest = [{"address": f"{n} Elm St", "year_built": str(1950 + n)} for n in range(1, 5)]
+    load({"list_price": ""}, *rest)
+    review = reviews(db, "price")[0]
+    service.decide(db, review.id, "reject", "Simran")
+    assert service.restore_house(db, review.house, "Simran").held and len(reviews(db, "price")) == 1 and len(exported(db)) == 4
