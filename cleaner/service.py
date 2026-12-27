@@ -479,7 +479,7 @@ def read_edits(form: dict, suggestion: dict) -> dict:
     return edits
 
 
-def decide(db: Session, review_id: str, decision: str, actor: str, form: dict | None = None, use: list[str] | None = None):
+def decide(db: Session, review_id: str, decision: str, actor: str, form: dict | None = None):
     """Apply a human decision. decision is 'approve' or 'reject'; edits in the form make it 'edited'."""
     lock(db)
     review = db.get(Review, review_id, with_for_update=True, populate_existing=True)
@@ -507,36 +507,32 @@ def decide(db: Session, review_id: str, decision: str, actor: str, form: dict | 
     review.decided_at, review.decided_by = now(), actor
     db.flush()
     {"conflict": _decide_conflict, "near": _decide_near, "price": _decide_house, "gap": _decide_house, "zip": _decide_house}[review.kind](
-        db, review, context, decision, actor, edits, use)
+        db, review, context, decision, actor, edits)
     db.commit()
     return review
 
 
-def _decide_conflict(db, review, context, decision, actor, edits, use):
+def _decide_conflict(db, review, context, decision, actor, edits):
     records = context["records"]
-    chosen = [r for r in records if decision == "approve" and (use is None or r.id in use)]
     live = context["house"] if context["house"] and context["house"].status == "active" else None
-    if decision == "approve" and not chosen and not (live and edits):
-        raise UserError("Tick at least one record to use, or choose Reject.")
-    for r in records:
-        if r not in chosen:
+    if decision == "reject":
+        for r in records:
             r.status = "rejected"
             log(db, "reject", "Reviewer chose not to use this record", actor, review.house, r.import_id, r.row_number)
-    if decision == "reject":
         return
     log(db, "approve", "Conflict settled: " + "; ".join(x["text"] for x in review.reasons), actor, review.house)
-    key = live.key if live else record_key(chosen[0])
+    key = live.key if live else record_key(records[0])
     store = _Store(db, [key])
     about_price = any(x["field"] == "list_price" for x in review.reasons) or "list_price" in edits
     if live and about_price and "list_price" in live.overrides and "list_price" not in edits:
         edits["list_price"] = live.overrides["list_price"]  # kept on purpose, so the history says so
-    house = _build(db, store, key, chosen, actor=actor, overrides=edits, price_settled=about_price)
+    house = _build(db, store, key, records, actor=actor, overrides=edits, price_settled=about_price)
     touched = [house]
     _find_near_duplicates(db, store, touched, None)
     _refresh_held(db, store, touched)
 
 
-def _decide_near(db, review, context, decision, actor, edits, use):
+def _decide_near(db, review, context, decision, actor, edits):
     keep, fold = context["house"], context["other"]
     store = _Store(db, [keep.key, fold.key])
     if decision == "reject":
@@ -566,7 +562,7 @@ def _decide_near(db, review, context, decision, actor, edits, use):
     _refresh_held(db, store, [h for h in store.houses.values() if h.status == "active"])
 
 
-def _decide_house(db, review, context, decision, actor, edits, use):
+def _decide_house(db, review, context, decision, actor, edits):
     house = context["house"]
     store = _Store(db, [house.key])
     if decision == "reject":
