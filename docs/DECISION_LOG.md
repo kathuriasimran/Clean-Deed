@@ -51,6 +51,11 @@ The 25% for rent and the "more than half" are my assumptions. With real data I w
 - The import report said a person had rejected a row that the rules had left out. The tests passed; it showed up on the live page.
 - Keeping the old price on 1525 Hickory Ln credited the house to County Records instead of the agent, who had the newest record with that price. This also showed up on the live site. A new test covers it.
 - After a ZIP lookup, the Save button did nothing, because the form was sent to the wrong address. All 123 tests passed. It showed up when the page was used in a real browser, and a test now covers it.
+- A later file with a lower price or "Sold", but the same listing date, was ignored. Real listings often keep their first date. Now, when the date and source tie, the latest file wins.
+- The same records in a new file brought back questions a person had already answered. Now the answer is remembered until a record says something new.
+- Merging two spellings could keep the misspelled one. Now the person picks the right address.
+- Removing a house had no warning and no way back. Now it asks first, and a removed house can be put back. Anything that was in doubt is asked again.
+- A first-time user could not tell why a value was blank. Now the page shows what the file said and why it was not used.
 - Deploying: the first link I copied from Vercel asked visitors to log in. The public address is the project's main domain. The upload from my Mac also skipped hidden files, so I added the test workflow by hand.
 
 ## Hosting and cost

@@ -23,11 +23,12 @@ A reviewer can press **Ask AI for a suggestion**. The model sees the cleaned rec
 - **Wrong credit, twice.** The import report said a person had rejected a row that the rules had left out. Later, saving a price decision credited the house to the wrong source. The tests passed both times. Both showed up while using the live site, and both now have tests.
 
 - **Rejecting real houses.** Claude's first rules removed every price over $5 million and every home over 15,000 square feet. I asked whether $9,999,999 could be real. Both are now compared with the house itself.
+- **Old prices that stuck.** If a listing kept its original date, a later price cut or "Sold" was ignored. All 123 tests passed. It was found after I asked for a test with new data, and new tests cover it.
 - **A dead Save button.** After a ZIP lookup, saving did nothing. All 123 tests passed. Using the page in a real browser found it.
 
 ## How I verified the work
 
-- 123 automated tests. GitHub runs them on SQLite and Postgres after every change.
+- 135 automated tests. GitHub runs them on SQLite and Postgres after every change.
 - Published values are compared with the challenge's clean reference file.
 - 50 generated files (7,006 rows) with known answers: 0 wrong merges, 0.5% of true pairs missed.
 - 60 deliberately broken files (3,916 requests): no crashes, and no duplicate houses or missing prices in the export.
