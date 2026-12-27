@@ -1,0 +1,3 @@
+{% macro editor(f, suggestion, form, id="") %}{% set value = form.get(f) if form.get(f) is not none else (suggestion[f] if suggestion[f] is not none else "") %}
+{% if f in ("property_type", "status") %}<select name="{{ f }}" {% if id %}id="{{ id }}"{% else %}aria-label="Final {{ LABELS[f] }}"{% endif %}>{% if suggestion[f] is none %}<option value="">Unknown</option>{% endif %}{% for o in (TYPES if f == "property_type" else STATUSES) %}<option {% if o == value %}selected{% endif %}>{{ o }}</option>{% endfor %}</select>
+{% else %}<input name="{{ f }}" value="{{ value }}" inputmode="decimal" autocomplete="off" {% if id %}id="{{ id }}"{% else %}aria-label="Final {{ LABELS[f] }}"{% endif %}>{% endif %}{% endmacro %}

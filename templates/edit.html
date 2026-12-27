@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% from "_editor.html" import editor %}{% block title %}Edit {{ house.data.address }} · CleanDeed{% endblock %}{% block main %}
+<p class="small"><a href="/houses/{{ house.id }}">‹ Back to the house</a></p>
+<h1>Edit {{ house.data.address }}, {{ house.data.city }}, {{ house.data.state }}</h1>
+<p>Correct what's wrong. Your values win over every source from now on, and the old ones stay in the history.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post"><section class="card fields">{% for f in fields %}<div><label for="f-{{ f }}">{{ LABELS[f] }}</label>{{ editor(f, suggestion, form, "f-" ~ f) }}</div>{% endfor %}</section>
+<div class="card actions" style="margin-top:18px"><label for="note">Why?</label><input id="note" name="note" maxlength="300" value="{{ form.get('note','') }}" placeholder="Optional">
+<label for="actor">Your name</label><input id="actor" name="actor" maxlength="80" value="{{ form.get('actor','') }}" placeholder="For the history"><button>Save changes</button></div></form>{% endblock %}

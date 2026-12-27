@@ -52,6 +52,8 @@ thead th{font-size:13px;color:var(--soft);font-weight:600;background:#f9fbfa}
 .compare .final{background:#eef6f5!important;min-width:150px}
 .compare td button{all:unset;cursor:pointer;border-bottom:1px dotted var(--soft)}.compare td button:focus-visible{outline:3px solid #f5b041}
 .compare td input,.compare select{width:140px;padding:5px 8px;min-height:36px}
+.advice{border-left:4px solid var(--brand);margin:0 0 14px;max-width:none}.advice p:last-child{margin:0}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}.fields label{display:block;font-size:14px;color:var(--soft)}.fields input,.fields select{width:100%}
 .log{list-style:none;margin:0;padding:0}.log li{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}
 .log li:last-child{border:0}
 del{color:var(--bad)}ins{color:var(--ok);text-decoration:none;font-weight:600}
