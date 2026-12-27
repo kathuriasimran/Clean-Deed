@@ -2,10 +2,10 @@
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
 
-from fastapi import Depends, FastAPI, File, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, case, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from cleaner import outside, rules, service
@@ -38,7 +38,7 @@ def show(value, name=""):
     return f"{value:,}" if name in ("sqft", "lot_sqft") else value
 
 
-pages.env.filters.update(show=show, money=money, spread=spread)
+pages.env.filters.update(in_short=service.in_short, show=show, money=money, spread=spread)
 pages.env.globals.update(LABELS=LABELS, KINDS=service.KINDS, SAMPLES=SAMPLES,
                          blanks=service.blanks, QUESTIONS=QUESTIONS,
                          TYPES=sorted(set(PROPERTY_TYPES.values())), STATUSES=sorted(set(STATUSES.values())), ai_enabled=outside.ai_enabled, valid_range=valid_range)
@@ -88,21 +88,23 @@ def missing(request, db):
 
 
 # ------------------------------------------------------------------ overview and imports
-def street(db, size=36):
-    """A sample of real houses for the home page: the ones waiting for an answer first, each linked to its question."""
-    asked = {}
-    for v in db.scalars(select(Review).where(Review.status == "open", Review.kind.in_(service.BLOCKING))):
-        asked[v.other_house if v.kind == "near" else v.house] = v.id
-    pick = lambda held, n: list(db.scalars(select(House).where(House.status == "active", House.held.is_(held)).order_by(House.key).limit(n)))
-    waiting = pick(True, size // 3)
-    found = waiting + pick(False, size - len(waiting))
-    found.sort(key=lambda h: h.id)  # the ID is a hash, so this mixes the cities and the waiting houses
-    return [(h, f"/reviews/{asked[h.id]}" if h.id in asked else f"/houses/{h.id}") for h in found]
+def cities(db, limit=12):
+    """One building per city, most held-back houses first. Counted by the database, so it works for any number of houses."""
+    city, state = House.data["city"].as_string(), House.data["state"].as_string()
+    held = func.sum(case((House.held.is_(True), 1), else_=0))
+    rows = db.execute(select(city, state, func.count(), held).where(House.status == "active").group_by(city, state)
+                      .order_by(held.desc(), func.count().desc(), city)).all()
+    found = []
+    for name, st, total, waiting in rows[:limit]:
+        lit = (12 * (total - waiting)) // total  # rounds down: one waiting house always leaves a window dark
+        find = urlencode({"q": f"{name} {st}", **({"held": 1} if waiting else {})})
+        found.append({"name": name, "state": st, "total": total, "held": waiting, "lit": lit, "url": f"/houses?{find}"})
+    return found, len(rows)
 
 
 def overview(request, db, error=None, status=200, prices=""):
     count = lambda *where: db.scalar(select(func.count(House.id)).where(House.status == "active", *where))
-    return page(request, "overview.html", db, status, error=error, street=street(db), houses=count(), ready=count(House.held.is_(False)), held=count(House.held.is_(True)),
+    return page(request, "overview.html", db, status, error=error, street=cities(db), houses=count(), ready=count(House.held.is_(False)), held=count(House.held.is_(True)),
                 imports=list(db.scalars(select(Import).order_by(Import.created_at.desc()).limit(20))),
                 trend=service.source_trend(db), price_changes=service.price_changes(db, 500 if prices == "all" else 6), all_prices=prices == "all")
 
@@ -160,45 +162,56 @@ def release(request: Request, import_id: str, form=Depends(form_data), db: Sessi
 ORDER = {"conflict": 0, "near": 1, "price": 2, "zip": 3, "gap": 4}
 
 
-def in_order(r):
-    return ORDER[r.kind], r.created_at.replace(tzinfo=None), r.id
+RANK = case(ORDER, value=Review.kind)
+PAGE = 50
 
 
-def open_questions(db, file=""):
-    reviews = sorted(db.scalars(select(Review).where(Review.status == "open")), key=in_order)
+def open_questions(db, file="", kind=""):
+    """The open questions a person is working through, as a query, plus the import they came from."""
     batch = db.get(Import, file) if file else None
-    if batch:
-        ids = {r.id for r in service.questions_from(db, batch)}
-        reviews = [r for r in reviews if r.id in ids]
-    return reviews, batch
+    wanted = [Review.status == "open"] + ([service.raised_by(db, batch)] if batch else []) + ([Review.kind == kind] if kind in ORDER else [])
+    return wanted, batch
 
 
 def queue_place(request, db, review):
     """Where this question sits in the list the person is working through, and which one comes next."""
     kind, file = request.query_params.get("kind", ""), request.query_params.get("file", "")
-    reviews, batch = open_questions(db, file)
-    if kind in ORDER:
-        reviews = [r for r in reviews if r.kind == kind]
+    wanted, batch = open_questions(db, file, kind)
     query = urlencode({k: v for k, v in (("kind", kind if kind in ORDER else ""), ("file", batch.id if batch else "")) if v})
     query = f"?{query}" if query else ""
-    others = [r for r in reviews if r.id != review.id]
-    later = [r for r in others if in_order(r) > in_order(review)]
-    following = (later or others or [None])[0]
-    return {"query": query, "total": len(reviews), "number": len(others) - len(later) + 1,
-            "next_url": f"/reviews/{following.id}{query}" if following else None}
+    rank = ORDER[review.kind]
+    later = or_(RANK > rank, and_(RANK == rank, or_(Review.created_at > review.created_at, and_(Review.created_at == review.created_at, Review.id > review.id))))
+    others = select(Review.id).where(*wanted, Review.id != review.id).order_by(RANK, Review.created_at, Review.id).limit(1)
+    following = db.scalar(others.where(later)) or db.scalar(others)
+    count = lambda *more: db.scalar(select(func.count(Review.id)).where(*wanted, *more))
+    return {"query": query, "total": count(), "number": count(Review.id != review.id, not_(later)) + 1,
+            "next_url": f"/reviews/{following}{query}" if following else None}
+
+
+def paging(request, number, total, size):
+    """Previous and next links that keep the filters."""
+    link = lambda n: "?" + urlencode({**{k: v for k, v in request.query_params.items() if k != "message"}, "page": n})
+    last = max(1, -(-total // size))
+    return {"number": number, "last": last, "previous": link(number - 1) if number > 1 else None, "next": link(number + 1) if number < last else None}
 
 
 @app.get("/reviews")
-def queue(request: Request, kind: str = "", file: str = "", db: Session = Depends(get_db)):
-    reviews, batch = open_questions(db, file)
-    counts = {k: sum(r.kind == k for r in reviews) for k in ORDER}
-    shown = [r for r in reviews if r.kind == kind] if kind in ORDER else reviews
+def queue(request: Request, kind: str = "", file: str = "", page_: int = Query(1, alias="page", ge=1), db: Session = Depends(get_db)):
+    every, batch = open_questions(db, file)
+    found = dict(db.execute(select(Review.kind, func.count()).where(*every).group_by(Review.kind)).all())
+    counts = {k: found.get(k, 0) for k in ORDER}
+    wanted, _ = open_questions(db, file, kind)
+    total = counts[kind] if kind in ORDER else sum(counts.values())
+    page_ = min(page_, max(1, -(-total // PAGE)))
+    shown = list(db.scalars(select(Review).where(*wanted).order_by(RANK, Review.created_at, Review.id).offset((page_ - 1) * PAGE).limit(PAGE)))
     names = {h.id: h.data for h in db.scalars(select(House).where(House.id.in_([r.house for r in shown])))}
     for r in shown:
         if r.house not in names:  # a conflict between brand-new records has no house yet
             names[r.house] = db.scalar(select(Record.data).where(Record.house == r.house).limit(1)) or {}
     done = list(db.scalars(select(Review).where(Review.status != "open", Review.decided_by != service.SYSTEM).order_by(Review.decided_at.desc()).limit(10)))
-    return page(request, "reviews.html", db, reviews=shown, counts=counts, kind=kind, batch=batch, names=names, done=done, ai_record=service.ai_record(db))
+    advice, ask_about = service.advice_for(db, shown)
+    return page(request, "reviews.html", db, advice=advice, ask_about=ask_about, batch_size=rules.AI_BATCH, reviews=shown, counts=counts, kind=kind, batch=batch, names=names, done=done,
+                ai_record=service.ai_record(db), paging=paging(request, page_, total, PAGE))
 
 
 @app.post("/reviews/accept-gaps")
@@ -267,6 +280,17 @@ def review_suggest(request: Request, review_id: str, db: Session = Depends(get_d
     return go(f"/reviews/{review_id}{where}")
 
 
+@app.post("/reviews/{review_id}/hint")
+def review_hint(review_id: str, db: Session = Depends(get_db)) -> dict:
+    """The same suggestion for the review list, which asks one question at a time and shows each answer as it comes."""
+    try:
+        saved = service.suggest(db, review_id)
+    except (service.UserError, outside.Unavailable) as error:
+        db.rollback()
+        return {"message": str(error)}
+    return {"hint": service.in_short(saved)}
+
+
 @app.post("/reviews/{review_id}/zip")
 def review_zip(review_id: str, db: Session = Depends(get_db)) -> dict:
     """Called by the review page when it opens. Suggests a ZIP and changes nothing."""
@@ -284,15 +308,18 @@ def review_zip(review_id: str, db: Session = Depends(get_db)) -> dict:
 
 # ------------------------------------------------------------------ houses, export, rules
 @app.get("/houses")
-def houses(request: Request, q: str = "", removed: bool = False, db: Session = Depends(get_db)):
-    found = list(db.scalars(select(House).where(House.status == ("rejected" if removed else "active"))))
-    gone = db.scalar(select(func.count(House.id)).where(House.status == "rejected"))
-    words = q.lower().split()
-    if words:
-        found = [h for h in found if all(w in f"{h.id} {h.data['address']} {h.data['city']} {h.data['state']} {h.data['zip']}".lower() for w in words)]
-    found.sort(key=lambda h: (h.data["state"], h.data["city"], h.data["address"]))
-    used = dict(db.execute(select(Record.house, func.count()).where(Record.status == "used").group_by(Record.house)).all())
-    return page(request, "houses.html", db, houses=found[:300], total=len(found), q=q, used=used, removed=removed, gone=gone)
+def houses(request: Request, q: str = "", removed: bool = False, held: bool = False, page_: int = Query(1, alias="page", ge=1), db: Session = Depends(get_db)):
+    text = lambda name: func.lower(func.coalesce(House.data[name].as_string(), ""))
+    row = func.lower(House.id) + " " + text("address") + " " + text("city") + " " + text("state") + " " + text("zip")
+    wanted = [House.status == ("rejected" if removed else "active")] + ([House.held.is_(True)] if held and not removed else [])
+    wanted += [row.contains(w, autoescape=True) for w in q.lower().split()]
+    count = lambda *where: db.scalar(select(func.count(House.id)).where(*where))
+    total = count(*wanted)
+    page_ = min(page_, max(1, -(-total // PAGE)))
+    found = list(db.scalars(select(House).where(*wanted).order_by(text("state"), text("city"), text("address"), House.id).offset((page_ - 1) * PAGE).limit(PAGE)))
+    used = dict(db.execute(select(Record.house, func.count()).where(Record.status == "used", Record.house.in_([h.id for h in found])).group_by(Record.house)).all())
+    return page(request, "houses.html", db, houses=found, total=total, q=q, used=used, removed=removed, held=held and not removed,
+                gone=count(House.status == "rejected"), waiting_houses=count(House.status == "active", House.held.is_(True)), paging=paging(request, page_, total, PAGE))
 
 
 @app.get("/houses/{house_id}")

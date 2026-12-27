@@ -48,7 +48,7 @@ The full list is in [docs/DECISION_LOG.md](docs/DECISION_LOG.md). The top four:
 ```
 CSV -> clean.py (fix or flag) -> match.py (same house? which value wins?) -> service.py (save, queue, log) -> Postgres
         every number and ranking lives in rules.py, which also feeds the /rules page
-        outside.py: AI advice when a reviewer asks, and a US Census ZIP lookup when a ZIP review opens
+        outside.py: AI advice when a person asks (one question, or up to 10 from the list), and a US Census ZIP lookup when a ZIP review opens
 ```
 
 Tables: `imports`, `records` (each raw row, never changed), `houses` (the golden record), `reviews`, `suggestions` (what the AI advised and whether the person agreed), `audit_logs`.
@@ -69,13 +69,13 @@ uvicorn app:app --reload           # http://localhost:8000
 | Environment variable | Needed? | Without it |
 | --- | --- | --- |
 | `DATABASE_URL` | On Vercel | Locally, the app uses a SQLite file |
-| `ANTHROPIC_API_KEY` | No | The "Ask AI" button is hidden and everything else works |
+| `ANTHROPIC_API_KEY` | No | The "Ask AI" buttons are hidden and everything else works |
 | `AI_MODEL` | No | Uses the model named in `rules.py` |
 
 ## Tests
 
 ```bash
-pytest                             # 135 tests: cleaning, matching, workflow, web pages
+pytest                             # 137 tests: cleaning, matching, workflow, web pages
 python scripts/evaluate.py         # matching accuracy on generated files with known answers
 ```
 
