@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_house.html" import house as draw %}{% block main %}
+{% extends "base.html" %}{% from "_house.html" import building %}{% block main %}
 <h1>One trusted record per house</h1>
 <p class="soft">Import a listing file. CleanDeed fixes what is certain, asks you about what isn't, and keeps a history of both.</p>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
@@ -14,13 +14,13 @@
   </div>
 </section>
 {% if imports %}
-<section class="street" aria-label="Your houses"><ul>{% for h, url in street %}{% set state = "waiting" if h.held else "ready" %}<li><a href="{{ url }}" aria-label="{{ h.data.address }}, {{ h.data.city }}: {{ 'waiting for your answer' if h.held else 'ready' }}" data-tell="{{ h.data.address }}, {{ h.data.city }}. {{ 'Waiting for your answer' if h.held else 'Ready, ' ~ h.data.list_price|money }}">{{ draw(h.data, state) }}</a></li>{% endfor %}</ul>
-<p class="small" id="tell">{% if houses > street|length %}Some of your {{ houses }} houses.{% else %}Your houses.{% endif %} Lights on means ready. Lights off means it is held back until you answer. Pick one to open it.</p></section>
+{% set shown, city_count = street %}<section class="street" aria-label="Your cities"><ul>{% for c in shown %}<li><a href="{{ c.url }}">{{ building(c) }}<strong>{{ c.name }}, {{ c.state }}</strong><span>{{ "{:,}".format(c.total) }} house{{ "" if c.total == 1 else "s" }}</span><span class="{{ 'needs' if c.held }}">{{ "{:,} held back".format(c.held) if c.held else "All ready" }}</span></a></li>{% endfor %}</ul>
+<p class="small">{% if city_count > shown|length %}The {{ shown|length }} cities that need you most, out of {{ "{:,}".format(city_count) }}. {% endif %}Lit windows show how much of a city is ready. Pick a city to see its houses.</p></section>
 <div class="figures">
-  <a href="/houses"><b>{{ houses }}</b><span>houses</span></a>
-  <a href="/houses"><b>{{ ready }}</b><span>ready to export</span></a>
-  <a href="/reviews"><b>{{ held }}</b><span>held back until decided</span></a>
-  <a href="/reviews" class="{{ 'ask' if waiting }}"><b>{{ waiting }}</b><span>questions for you</span></a>
+  <a href="/houses"><b>{{ "{:,}".format(houses) }}</b><span>houses</span></a>
+  <a href="/houses"><b>{{ "{:,}".format(ready) }}</b><span>ready to export</span></a>
+  <a href="/houses?held=1"><b>{{ "{:,}".format(held) }}</b><span>held back until decided</span></a>
+  <a href="/reviews" class="{{ 'ask' if waiting }}"><b>{{ "{:,}".format(waiting) }}</b><span>questions for you</span></a>
 </div>
 <div class="actions">{% if waiting %}<a class="button" href="/reviews">Start answering</a>{% endif %}<a class="button plain" href="/export.csv">Download clean data</a></div>
 <h2>Which source needs a call?</h2>{% include "_sources.html" %}
@@ -33,7 +33,3 @@
 <td data-label="Status"><span class="tag {{ 'ask' if i.status == 'held' else 'ok' if i.status == 'done' }}">{{ {'done':'Imported','held':'Held','discarded':'Discarded'}[i.status] }}</span></td></tr>{% endfor %}</table></div>
 <form action="/reset" method="post" style="margin-top:36px" data-confirm="Delete every import, house, decision and history entry in this demo?"><button class="danger">Clear demo data</button></form>
 {% endif %}{% endblock %}
-{% block script %}<script>
-const tell = document.getElementById('tell');
-if (tell) { const usual = tell.textContent; document.querySelectorAll('[data-tell]').forEach(a => { a.onmouseenter = a.onfocus = () => tell.textContent = a.dataset.tell; a.onmouseleave = a.onblur = () => tell.textContent = usual }) }
-</script>{% endblock %}
