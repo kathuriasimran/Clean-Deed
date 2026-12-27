@@ -14,8 +14,8 @@
   </div>
 </section>
 {% if imports %}
-{% set shown, city_count = street %}<section class="street" aria-label="Your cities"><ul>{% for c in shown %}<li><a href="{{ c.url }}">{{ building(c) }}<strong>{{ c.name }}, {{ c.state }}</strong><span>{{ "{:,}".format(c.total) }} house{{ "" if c.total == 1 else "s" }}</span><span class="{{ 'needs' if c.held }}">{{ "{:,} held back".format(c.held) if c.held else "All ready" }}</span></a></li>{% endfor %}</ul>
-<p class="small">{% if city_count > shown|length %}The {{ shown|length }} cities that need you most, out of {{ "{:,}".format(city_count) }}. {% endif %}Lit windows show how much of a city is ready. Pick a city to see its houses.</p></section>
+{% set shown, city_count = street %}<section class="street" aria-label="Your cities"><ul>{% for c in shown %}<li><a href="{{ c.url }}">{{ building(c) }}<strong>{{ c.name }}, {{ c.state }}</strong><span>{{ "{:,}".format(c.total) }} house{{ "" if c.total == 1 else "s" }}</span><span class="{{ 'needs' if c.held }}">{{ "{:,} held".format(c.held) if c.held else "All ready" }}</span></a></li>{% endfor %}</ul>
+<p class="small">{% if city_count > shown|length %}Your {{ "{:,}".format(city_count) }} cities, starting with the ones that need you most. {% endif %}Lit windows show how much of a city is ready. Pick a city to see its houses.</p></section>
 <div class="figures">
   <a href="/houses"><b>{{ "{:,}".format(houses) }}</b><span>houses</span></a>
   <a href="/houses"><b>{{ "{:,}".format(ready) }}</b><span>ready to export</span></a>
