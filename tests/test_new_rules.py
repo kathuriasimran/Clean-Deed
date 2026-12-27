@@ -374,3 +374,43 @@ def test_ai_notes_on_the_review_list(db, load, ai):
         assert "message" in client.post(f"/reviews/{reviews(db, 'gap')[0].id}/hint").json()
     finally:
         web.app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def gemini(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("AI_MODEL", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", " free-key\n")  # pasted with a stray space
+    return monkeypatch
+
+
+def test_a_free_gemini_key_works_too(gemini):
+    import json
+    sent = []
+
+    def reply(request, timeout):
+        sent.append(request)
+        return {"candidates": [{"content": {"parts": [{"text": "hidden", "thought": True}, {"text": '{"option": "A", '}, {"text": '"reason": "Newest."}'}]}}]}
+    gemini.setattr(outside, "_get_json", reply)
+    assert outside.ai_enabled() and outside.ask_ai("Which one?", {"A": "x", "B": "y"}) == ("A", "Newest.")
+    body = json.loads(sent[0].data)
+    assert sent[0].get_header("X-goog-api-key") == "free-key" and "free-key" not in sent[0].full_url
+    assert body["generationConfig"]["responseFormat"]["text"]["schema"]["properties"]["option"]["enum"] == ["A", "B", "not_sure"]
+
+
+@pytest.mark.parametrize("code, says", [(400, "key is right"), (403, "refused"), (429, "limit"), (503, "isn't answering")])
+def test_ai_problems_are_explained(gemini, code, says):
+    from urllib.error import HTTPError
+
+    def fail(request, timeout):
+        raise HTTPError(request.full_url, code, "no", {}, None)
+    gemini.setattr(outside, "_get_json", fail)
+    with pytest.raises(outside.Unavailable, match=says):
+        outside.ask_ai("Which one?", {"A": "x"})
+
+
+@pytest.mark.parametrize("bad", [{}, {"candidates": []}, {"candidates": [{"finishReason": "SAFETY"}]}, {"candidates": [{"content": {"parts": [{"text": "not json"}]}}]}])
+def test_a_broken_gemini_reply_is_handled(gemini, bad):
+    gemini.setattr(outside, "_get_json", lambda request, timeout: bad)
+    with pytest.raises(outside.Unavailable):
+        outside.ask_ai("Which one?", {"A": "x"})
