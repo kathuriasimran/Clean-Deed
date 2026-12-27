@@ -41,6 +41,7 @@ The 25% for rent and the "more than half" are my assumptions. With real data I w
 ## What I cut
 
 - Login and roles, import rollback, and a screen for editing rules. The core flow works without them.
+- AI guesses for missing beds, baths or sizes. A guess would look like a fact. 4347 Ash Ave arrived as 45,000 sq ft; an extra zero would mean 4,500, but the clean file says 2,917.
 - Letting AI act by itself, and asking about every small price change. Both would cost trust: one through silent mistakes, the other because people stop reading.
 
 ## What broke
@@ -56,11 +57,12 @@ The 25% for rent and the "more than half" are my assumptions. With real data I w
 - Merging two spellings could keep the misspelled one. Now the person picks the right address.
 - Removing a house had no warning and no way back. Now it asks first, and a removed house can be put back. Anything that was in doubt is asked again.
 - A first-time user could not tell why a value was blank. Now the page shows what the file said and why it was not used.
+- The first city view drew one small house per record, which meant nothing with thousands of houses. Now each building is a city, and the lists come in pages. Tested locally with about 20,000 rows in 30 cities.
 - Deploying: the first link I copied from Vercel asked visitors to log in. The public address is the project's main domain. The upload from my Mac also skipped hidden files, so I added the test workflow by hand.
 
 ## Hosting and cost
 
-Vercel and Neon free plans, $0 a month at this scale. If 1,000 people used it tomorrow, imports would slow down first, because only one change is written at a time to prevent double merges. Next would be the houses page, which loads every house before searching. The missing login would be a bigger problem than either.
+Vercel and Neon free plans, $0 a month at this scale. If 1,000 people used it tomorrow, imports would slow down first, because only one change is written at a time to prevent double merges. The missing login would be a bigger problem than that.
 
 ## If I had one more week
 
