@@ -20,7 +20,7 @@ If the samples are already loaded, press **Clear demo data** at the bottom of th
 4. Open that house. **History** shows every fix and decision: who, from what, to what, and why.
 5. Press **Download clean data** on the Houses page.
 
-Other things to try in Week 2: 4600 Silver Hill Rd has no ZIP, so press **Look up ZIP** (it's a public building with a real address, used only for this demo). 20 MLK Blvd and 20 Martin Luther King Jr Blvd may be one house. 655 Juniper Way has two prices only 6% apart, but one leaves a gain and the other a loss.
+Other things to try in Week 2: 4600 Silver Hill Rd has no ZIP, so its review page suggests one from the US Census (it's a public building with a real address, used only for this demo). 20 MLK Blvd and 20 Martin Luther King Jr Blvd may be one house. 655 Juniper Way has two prices only 6% apart, but one leaves a gain and the other a loss.
 
 You can also upload your own CSV. It needs `address`, `city`, `state`, `list_price` and `source`; other columns are optional.
 
@@ -48,7 +48,7 @@ The full list is in [docs/DECISION_LOG.md](docs/DECISION_LOG.md). The top four:
 ```
 CSV -> clean.py (fix or flag) -> match.py (same house? which value wins?) -> service.py (save, queue, log) -> Postgres
         every number and ranking lives in rules.py, which also feeds the /rules page
-        outside.py asks the AI or the US Census address lookup, only when a reviewer presses the button
+        outside.py: AI advice when a reviewer asks, and a US Census ZIP lookup when a ZIP review opens
 ```
 
 Tables: `imports`, `records` (each raw row, never changed), `houses` (the golden record), `reviews`, `suggestions` (what the AI advised and whether the person agreed), `audit_logs`.
@@ -75,7 +75,7 @@ uvicorn app:app --reload           # http://localhost:8000
 ## Tests
 
 ```bash
-pytest                             # 123 tests: cleaning, matching, workflow, web pages
+pytest                             # 135 tests: cleaning, matching, workflow, web pages
 python scripts/evaluate.py         # matching accuracy on generated files with known answers
 ```
 
