@@ -9,7 +9,11 @@
 
 1. **Choosing a track.** I gave Claude the challenge repo. It analysed the messy file before recommending anything and found that IDs are shared by different addresses. I picked Track 3.
 2. **The merge policy.** Asked when two records should merge, I wrote the policy myself: four conditions, when to send a pair to review, and which source wins per field. That became `cleaner/rules.py` and `cleaner/match.py`.
-3. **"Let's create this."** Claude built the app from that policy, then tested it on Postgres, on generated files and in a real browser.
+3. **"Let's go through the rules one by one."** I questioned each rule with real listings in mind. That led to the high-price and house-size checks, the missing street type rule, the ZIP check by city and the AI recommender. It also showed that rules built from the synthetic file weren't good enough.
+
+## AI inside the product
+
+A reviewer can press **Ask AI for a suggestion**. The model sees the cleaned records, says which is most likely true and why, and may answer "not sure". It can't change a record, and the history keeps both its advice and the person's decision.
 
 ## Where the AI was wrong
 
@@ -18,19 +22,23 @@
 - **Misleading trend.** The first version called a source "45 points better" based on 2 rows. It now needs at least 10.
 - **Wrong credit, twice.** The import report said a person had rejected a row that the rules had left out. Later, saving a price decision credited the house to the wrong source. The tests passed both times. Both showed up while using the live site, and both now have tests.
 
+- **Rejecting real houses.** Claude's first rules removed every price over $5 million and every home over 15,000 square feet. I asked whether $9,999,999 could be real. Both are now compared with the house itself.
+- **A dead Save button.** After a ZIP lookup, saving did nothing. All 123 tests passed. Using the page in a real browser found it.
+
 ## How I verified the work
 
-- 77 automated tests. GitHub runs them on SQLite and Postgres after every change.
+- 123 automated tests. GitHub runs them on SQLite and Postgres after every change.
 - Published values are compared with the challenge's clean reference file.
-- 50 generated files (7,006 rows) with known answers: 0 wrong merges, 0.4% of true pairs missed.
+- 50 generated files (7,006 rows) with known answers: 0 wrong merges, 0.5% of true pairs missed.
 - 60 deliberately broken files (3,916 requests): no crashes, and no duplicate houses or missing prices in the export.
 - I used the live site myself: imported both files, settled a price conflict and merged a misspelled address.
-- [ADD THE HOUSES YOU CHECKED BY HAND, AND WHAT YOU FOUND]
+- I checked 1238 Ash Dr by hand: four rows, one with $9,999,999. The app rejected that price, used the $134,000 the other rows agreed on, and explained why.
+- [CHECK ONE REAL AI SUGGESTION ON THE LIVE SITE AND SAY WHAT YOU THOUGHT OF IT]
 
 ## What I did without AI
 
 - The merge conditions, the review rules, the source rankings and the choice of stack.
-- [ADD WHAT YOU WOULD NOT TRUST AI TO DO ON A TEAM, AND WHY]
+- I wouldn't trust AI to set the rules alone. It handles the simple cases well, but it can miss fine details and doesn't cover every scenario.
 
 ## Full history
 
