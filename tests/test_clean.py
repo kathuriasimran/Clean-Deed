@@ -33,7 +33,9 @@ def test_zip():
     assert check_zip("75236-9363", "TX") == ("75236", None)
     assert check_zip("6416", "MO")[0] is None      # four digits: we don't guess the fifth
     assert check_zip("10001", "TX")[0] is None     # New York ZIP on a Texas house
-    assert check_zip("10001", "NY")[0] == "10001"  # state without a prefix table is not judged
+    assert check_zip("10001", "CA")[0] is None     # every state is checked
+    assert check_zip("10001", "NY")[0] == "10001"
+    assert check_zip("2139", "MA") == ("02139", None)  # spreadsheets drop the first zero
 
 
 def test_file_teaches_the_date_order_per_separator():
@@ -91,3 +93,32 @@ def test_other_header_styles_and_separators():
 ])
 def test_very_high_price_needs_support(price, arv, kept):
     assert clean_rows([{**BASE, "list_price": price, "arv_estimate": arv}], TODAY)[0].data["list_price"] == kept
+
+
+@pytest.mark.parametrize("change, field, kept", [
+    ({"list_price": "8000", "arv_estimate": "30000"}, "list_price", 8000),     # a run-down house really can be this cheap
+    ({"list_price": "8000"}, "list_price", None),
+    ({"sqft": "45000", "lot_sqft": "12540"}, "sqft", None),
+    ({"sqft": "20000", "lot_sqft": "200000"}, "sqft", 20000),
+    ({"sqft": "20000", "lot_sqft": ""}, "sqft", None),
+    ({"sqft": "240", "beds": "0"}, "sqft", 240),
+    ({"sqft": "240", "beds": "3"}, "sqft", None),
+    ({"year_built": "2028"}, "year_built", 2028),                              # under construction
+    ({"year_built": "2090"}, "year_built", None),
+    ({"property_type": "Multi-Family"}, "property_type", "Multi-Family"),
+    ({"property_type": "condo"}, "property_type", "Condo"),
+    ({"status": "Under Contract"}, "status", "Pending"),
+])
+def test_values_are_judged_against_the_house(change, field, kept):
+    assert clean_rows([{**BASE, **change}], TODAY)[0].data[field] == kept
+
+
+def test_every_state_has_zip_prefixes():
+    from cleaner import rules
+    from cleaner.clean import STATES
+    assert set(rules.ZIP_PREFIXES) == set(STATES.values())
+    assert check_zip("90210", "CA")[0] and check_zip("20233", "DC")[0] and check_zip("02903", "RI")[0]
+
+
+def test_fifth_and_5th_are_the_same():
+    assert canonical_address("300 Fifth Ave") == canonical_address("300 5th Avenue")

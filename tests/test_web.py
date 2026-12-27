@@ -33,7 +33,7 @@ def test_whole_flow_through_the_browser_routes(client):
             form = {"decision": "approve", "actor": "Tester"} | ({"list_price": "150000"} if review.kind == "price" else {})
             assert client.post(f"/reviews/{review.id}", data=form).status_code == 200
     assert "Nothing waiting" in client.get("/reviews").text
-    assert len(client.get("/export.csv").text.splitlines()) == 1 + 124
+    assert len(client.get("/export.csv").text.splitlines()) == 1 + 128
     for house in db.scalars(select(House)):
         assert client.get(f"/houses/{house.id}").status_code == 200
 

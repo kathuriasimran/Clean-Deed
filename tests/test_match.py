@@ -10,7 +10,8 @@ def rec(**changes):
 
 
 @pytest.mark.parametrize("change", [
-    {}, {"zip": ""}, {"beds": ""}, {"sqft": "2074"}, {"list_price": "179400"}, {"list_price": "12"}, {"repair_estimate": "90000"},
+    {}, {"zip": ""}, {"beds": ""}, {"sqft": "2074"}, {"list_price": "179400"}, {"list_price": "12"}, {"repair_estimate": "30000"},
+    {"year_built": "1987"}, {"rent_estimate_monthly": "3300"},
 ])
 def test_compatible(change):
     assert conflicts(rec(), rec(**change)) == []
@@ -18,8 +19,9 @@ def test_compatible(change):
 
 @pytest.mark.parametrize("change, field", [
     ({"zip": "76115"}, "zip"), ({"beds": "4"}, "beds"), ({"baths": "2"}, "baths"), ({"property_type": "Duplex"}, "property_type"),
-    ({"year_built": "1987"}, "year_built"), ({"sqft": "2076"}, "sqft"), ({"lot_sqft": "6000"}, "lot_sqft"),
+    ({"year_built": "1988"}, "year_built"), ({"sqft": "2076"}, "sqft"), ({"lot_sqft": "6000"}, "lot_sqft"),
     ({"list_price": "179401"}, "list_price"), ({"arv_estimate": "300000"}, "arv_estimate"),
+    ({"rent_estimate_monthly": "3400"}, "rent_estimate_monthly"), ({"repair_estimate": "90000"}, "repair_estimate"),
 ])
 def test_conflicting_either_way_round(change, field):
     for a, b in ((rec(), rec(**change)), (rec(**change), rec())):
@@ -28,10 +30,14 @@ def test_conflicting_either_way_round(change, field):
 
 def test_near_duplicates():
     base = "1525|hickory ln||fort worth|TX"
-    assert is_near_duplicate(base, "1525|hickry ln||fort worth|TX") > 90
+    assert is_near_duplicate(base, "1525|hickry ln||fort worth|TX").startswith("Street names are 9")
     assert is_near_duplicate(base, "1527|hickory ln||fort worth|TX") is None  # other house number
     assert is_near_duplicate(base, "1525|hickry ln||dallas|TX") is None       # other city
     assert is_near_duplicate(base, "1525|hickry ln|2|fort worth|TX") is None  # other unit
+    assert is_near_duplicate("9|oak st|2|x|TX", "9|oak st|3|x|TX") is None     # two units
+    assert is_near_duplicate("9|12th ave||x|TX", "9|13th ave||x|TX") is None   # two numbered streets
+    assert "unit" in is_near_duplicate("9|oak st||x|TX", "9|oak st|3|x|TX")
+    assert "street type" in is_near_duplicate("9|oak||x|TX", "9|oak st||x|TX")
     assert is_near_duplicate(base, "1525|maple dr||fort worth|TX") is None
 
 
@@ -72,3 +78,18 @@ def test_reviewed_price_credits_the_newest_source_that_had_it():
     feed = rec(source="Partner Feed", list_price="240000", listed_date="2026-12-14")
     for records in ([agent, county, feed], [county, feed, agent], [feed, agent, county]):  # order must not matter
         assert survivorship(records, {"list_price": 156000})[0]["source"] == "Agent Listing"
+
+
+def test_different_street_names_need_matching_details():
+    a, b = "20|mlk blvd||atlanta|GA", "20|martin luther king jr blvd||atlanta|GA"
+    assert is_near_duplicate(a, b, rec(), rec())
+    assert is_near_duplicate(a, b, rec(), rec(zip="")) is None
+    assert is_near_duplicate(a, b, rec(), rec(year_built="1950")) is None
+
+
+def test_deal_check_catches_what_percentages_miss():
+    house = dict(arv_estimate="250000", repair_estimate="45000")
+    [found] = conflicts(rec(**house, list_price="200000"), rec(**house, list_price="215000"))  # 7.5% apart
+    assert "$5,000 or -$10,000" in found["text"]
+    assert conflicts(rec(arv_estimate="420000", repair_estimate="53000", list_price="322000"),
+                     rec(arv_estimate="420000", repair_estimate="53000", list_price="341000")) == []
