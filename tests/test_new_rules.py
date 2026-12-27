@@ -354,3 +354,23 @@ def test_a_house_without_a_price_comes_back_held(db, load):
     review = reviews(db, "price")[0]
     service.decide(db, review.id, "reject", "Simran")
     assert service.restore_house(db, review.house, "Simran").held and len(reviews(db, "price")) == 1 and len(exported(db)) == 4
+
+
+def test_ai_notes_on_the_review_list(db, load, ai):
+    import app as web
+    from fastapi.testclient import TestClient
+    web.app.dependency_overrides[web.get_db] = lambda: db
+    try:
+        client = TestClient(web.app)
+        review = price_conflict(db, load)
+        load({"address": "7 Elm St", "baths": ""}, name="gap.csv")
+        page = client.get("/reviews").text
+        assert "Ask AI about 1 question<" in page and page.count('data-ask="') == 1  # a missing detail is not offered
+        before = service.export_csv(db)
+        assert client.post(f"/reviews/{review.id}/hint").json()["hint"].startswith("AI suggests: List price $156,000")
+        page = client.get("/reviews").text
+        assert "AI suggests: List price $156,000" in page and 'data-ask="' not in page and len(ai.calls) == 1
+        assert service.export_csv(db) == before and len(reviews(db, "conflict")) == 1
+        assert "message" in client.post(f"/reviews/{reviews(db, 'gap')[0].id}/hint").json()
+    finally:
+        web.app.dependency_overrides.clear()
