@@ -43,6 +43,3 @@ A reviewer can press **Ask AI for a suggestion**. The model sees the cleaned rec
 - The merge conditions, the review rules, the source rankings and the choice of stack.
 - I wouldn't trust AI to set the rules alone. It handles the simple cases well, but it can miss fine details and doesn't cover every scenario.
 
-## Full history
-
-[ADD CHAT LINK, PLUS A LINK FOR ANY OTHER AI TOOL]
