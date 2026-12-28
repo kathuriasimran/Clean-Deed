@@ -2,9 +2,9 @@
 
 Turns messy property files from five sources into one trusted record per house, and shows what was fixed, what was flagged and what a person still needs to decide.
 
-**Live URL:** https://clean-deed.vercel.app
+**Live URL:** https://clean-deed-twnx.vercel.app
 **Track:** 3, Messy Property Data
-**Video walkthrough:** [ADD VIDEO LINK]
+**Video walkthrough:** https://drive.google.com/file/d/1EEeydf6kXPwJhM3ojmw7YSMgOtafIdhH/view?usp=sharing
 
 ## The problem
 
@@ -16,9 +16,9 @@ If the samples are already loaded, press **Clear demo data** at the bottom of th
 
 1. Open the app and press **Week 1, 187 messy rows**. You get 120 houses: 115 ready to export, 5 held because no source has a usable price.
 2. Go back to **Imports** and press **Week 2, a smaller update**. It contains a 54% price jump, a misspelled street and conflicting specs.
-3. Open **Review** and decide the first item. Click any value in the table to use it.
+3. Open **Review** and decide the first item. Click any value in the table to use it, or ask the AI for a suggestion first.
 4. Open that house. **History** shows every fix and decision: who, from what, to what, and why.
-5. Press **Download clean data** on the Houses page.
+5. Press **Download clean data** on the home page.
 
 Other things to try in Week 2: 4600 Silver Hill Rd has no ZIP, so its review page suggests one from the US Census (it's a public building with a real address, used only for this demo). 20 MLK Blvd and 20 Martin Luther King Jr Blvd may be one house. 655 Juniper Way has two prices only 6% apart, but one leaves a gain and the other a loss.
 
@@ -30,7 +30,7 @@ The challenge records are synthetic, but I designed CleanDeed as if they were re
 
 ## Key decisions
 
-The full list is in [docs/DECISION_LOG.md](docs/DECISION_LOG.md). The top four:
+They are explained in [docs/DECISION_LOG.md](docs/DECISION_LOG.md), with every rule in [docs/DETAILS.md](docs/DETAILS.md). The top four:
 
 1. **The incoming ID is ignored.** In the challenge file, 20 IDs are shared by different addresses.
 2. **Four conditions must all hold before rows merge by themselves.** Anything else goes to a person. One of them asks whether the difference would change the investor's deal.
@@ -53,7 +53,7 @@ CSV -> clean.py (fix or flag) -> match.py (same house? which value wins?) -> ser
 
 Tables: `imports`, `records` (each raw row, never changed), `houses` (the golden record), `reviews`, `suggestions` (what the AI advised and whether the person agreed), `audit_logs`.
 
-Cost at this scale: $0 a month for hosting on the free plans. AI suggestions are paid per use and capped at 100 a day.
+Cost at this scale: $0 a month. Hosting, database and the AI key are all on free plans, and AI suggestions are capped at 100 a day.
 
 ## Running locally
 
@@ -76,7 +76,7 @@ uvicorn app:app --reload           # http://localhost:8000
 ## Tests
 
 ```bash
-pytest                             # 149 tests: cleaning, matching, workflow, web pages
+pytest                             # 151 tests: cleaning, matching, workflow, web pages
 python scripts/evaluate.py         # matching accuracy on generated files with known answers
 ```
 
@@ -95,7 +95,7 @@ The same AI wrote the generator and the rules, so treat this as a check for mist
 
 ## AI usage
 
-See [docs/AI_LOG.md](docs/AI_LOG.md). Full transcript: [ADD CHAT LINK]
+See [docs/AI_LOG.md](docs/AI_LOG.md). The full AI chat history is shared with the submission email.
 
 ## Known limitations
 

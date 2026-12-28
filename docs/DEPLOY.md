@@ -12,7 +12,8 @@
 3. The page now says "No database connected". That is expected.
 4. **Database.** In the Vercel project, open **Storage**, create a **Neon** Postgres database on the free plan, and connect it to the project. This adds `DATABASE_URL` for you. Choose the region closest to the one your Vercel functions use.
 5. **Redeploy.** Open **Deployments**, then the menu on the latest one, then **Redeploy**.
-6. **Check it** in a private browser window and on your phone:
+6. **AI helper (optional).** Under **Environment Variables**, add `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`, then redeploy. Never commit a key.
+7. **Check it** in a private browser window and on your phone:
    - Load Week 1. You should see 187 rows, 120 houses and 5 held.
    - Load Week 2 and decide one conflict.
    - Refresh, redeploy once more, and confirm your decision is still there.

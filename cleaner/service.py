@@ -687,7 +687,9 @@ def _ai_question(db, review) -> tuple[str, dict[str, str]] | None:
     house, other = context["house"], context["other"]
     focus = list(dict.fromkeys(x["field"] for x in review.reasons))
     describe = lambda data: ", ".join(f"{LABELS[f]} {_shown(f, data.get(f))}" for f in ["address", *EDITABLE])
-    lines = ["Why this was flagged: " + "; ".join(x["text"] for x in review.reasons)]
+    # The AI judges what is true, so it isn't told what the difference does to the deal.
+    flagged = [x["text"] for x in review.reasons if "money left over" not in x["text"]] or ["The records give different prices"]
+    lines = ["Why this was flagged: " + "; ".join(flagged)]
     options = {}
     if review.kind == "conflict":
         for letter, (record, data) in zip("ABCDEFGHIJ", context["columns"]):

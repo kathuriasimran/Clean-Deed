@@ -81,3 +81,12 @@ def test_lists_and_city_view_work_at_any_size(client):
         assert len(found) >= 120 and len(set(found)) == len(found)  # every row once, none skipped
     last = client.get("/reviews?kind=gap&page=99").text
     assert "Page 3 of 3" in last and "Next ›" not in last and "kind=gap&amp;page=2" in last
+
+
+def test_recent_files_are_listed_under_the_upload_box(client):
+    assert "Recent files" not in client.get("/").text
+    for n in range(4):
+        client.post("/imports", files={"file": (f"file-{n}.csv", to_csv({"address": f"{n + 1} Oak St"}), "text/csv")})
+    top = client.get("/").text.split("Recent files:")[1].split("</section>")[0]
+    assert top.index("file-3.csv") < top.index("file-2.csv") < top.index("file-1.csv")
+    assert "file-0.csv" not in top and "See all" in top

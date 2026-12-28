@@ -12,6 +12,7 @@
     <span class="soft">Or try a sample:</span>
     {% for n, s in SAMPLES.items() %}<form action="/samples/{{ n }}" method="post"><button class="plain" title="{{ s[1] }}">{{ "Week 1, 187 messy rows" if n == "1" else "Week 2, a smaller update" }}</button></form>{% endfor %}
   </div>
+  {% if imports %}<div class="actions" style="margin-top:14px"><span class="soft">Recent files:</span>{% for i in imports[:3] %}<a href="/imports/{{ i.id }}" style="max-width:100%;overflow-wrap:anywhere">{{ i.filename }}</a>{% endfor %}{% if imports|length > 3 %}<a href="#imports">See all</a>{% endif %}</div>{% endif %}
 </section>
 {% if imports %}
 {% set shown, city_count = street %}<section class="street" aria-label="Your cities"><ul>{% for c in shown %}<li><a href="{{ c.url }}">{{ building(c) }}<strong>{{ c.name }}, {{ c.state }}</strong><span>{{ "{:,}".format(c.total) }} house{{ "" if c.total == 1 else "s" }}</span><span class="{{ 'needs' if c.held }}">{{ "{:,} held".format(c.held) if c.held else "All ready" }}</span></a></li>{% endfor %}</ul>
@@ -27,7 +28,7 @@
 {% if price_changes %}<h2 id="prices">Recent price changes</h2><p class="soft">Too small to ask about, so they were accepted. Nothing changes without showing up here.</p>
 <div class="scroll"><table class="stack"><thead><tr><th>House</th><th class="num">Old price</th><th class="num">New price</th><th class="num">Change</th></tr></thead>
 {% for p in (price_changes if all_prices else price_changes[:5]) %}<tr><th scope="row"><a href="/houses/{{ p.house }}">{{ p.address }}</a></th><td class="num" data-label="Old price">{{ p.old|money }}</td><td class="num" data-label="New price">{{ p.new|money }}</td><td class="num" data-label="Change">{{ "%+.1f"|format(p.change * 100) }}%</td></tr>{% endfor %}</table></div>{% if not all_prices and price_changes|length > 5 %}<p><a href="/?prices=all#prices">Show all price changes</a></p>{% endif %}{% endif %}
-<h2>Imports</h2>
+<h2 id="imports">Imports</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>File</th><th>When</th><th class="num">Rows</th><th class="num">Usable on arrival</th><th>Status</th></tr></thead>
 {% for i in imports %}<tr><th scope="row"><a href="/imports/{{ i.id }}">{{ i.filename }}</a></th><td data-label="When"><time datetime="{{ i.created_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ i.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</time></td><td class="num" data-label="Rows">{{ i.rows }}</td><td class="num" data-label="Usable on arrival">{{ i.score|round|int }}%</td>
 <td data-label="Status"><span class="tag {{ 'ask' if i.status == 'held' else 'ok' if i.status == 'done' }}">{{ {'done':'Imported','held':'Held','discarded':'Discarded'}[i.status] }}</span></td></tr>{% endfor %}</table></div>

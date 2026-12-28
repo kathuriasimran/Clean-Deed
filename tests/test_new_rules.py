@@ -414,3 +414,13 @@ def test_a_broken_gemini_reply_is_handled(gemini, bad):
     gemini.setattr(outside, "_get_json", lambda request, timeout: bad)
     with pytest.raises(outside.Unavailable):
         outside.ask_ai("Which one?", {"A": "x"})
+
+
+def test_the_ai_is_not_told_about_the_deal(db, load, ai):
+    load({"list_price": "150000", "arv_estimate": "190000", "repair_estimate": "35000"})
+    load({"list_price": "159000", "arv_estimate": "190000", "repair_estimate": "35000", "listed_date": "2026-07-01"}, name="b.csv")
+    review = reviews(db, "conflict")[0]
+    assert any("money left over" in x["text"] for x in review.reasons)  # the person still sees it
+    service.suggest(db, review.id)
+    sent = ai.calls[-1].data.decode()
+    assert "money left over" not in sent and "different prices" in sent
